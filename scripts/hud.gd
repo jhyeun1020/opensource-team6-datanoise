@@ -1,6 +1,7 @@
 extends Control
 ## HUD (담당 C 또는 D)
 ## 배터리, 정제 진행도, 상호작용 프롬프트, 사망/탈출 화면, 괴물 상태 디버그 표시.
+## 학습 기능: 방 안내 팝업, 방 도감 개수, [M] 3층 약도, 탈출 후 약도 퀴즈와 대피 안내.
 
 var _nodes: Label
 var _battery: ProgressBar
@@ -9,6 +10,11 @@ var _prompt: Label
 var _center_bg: ColorRect
 var _center: Label
 var _debug: Label
+var _dex: Label          # 방 도감
+var _toast: Label        # 방 안내
+var _toast_t := 0.0
+var map: Control         # [M] 3층 약도
+var quiz: Control        # 탈출 후 약도 퀴즈
 
 
 func _ready() -> void:
@@ -17,8 +23,13 @@ func _ready() -> void:
 	GameManager.player_died.connect(_on_player_died)
 	GameManager.player_respawned.connect(func(_pos): _hide_center())
 	GameManager.game_won.connect(_on_game_won)
+	GameManager.room_entered.connect(_on_room_entered)
+	GameManager.map_picked.connect(_on_map_picked)
+	quiz.finished.connect(_on_quiz_finished)
+	_show_toast("북쪽 계단실\n로비 문 옆 받침대의 쪽지를 주워 보자  [E]", 5.0)
 	# 플레이어/괴물은 같은 프레임에 _ready 되므로 한 프레임 뒤에 연결한다.
 	await get_tree().process_frame
+	_dex.text = "방 도감  %d / %d" % [GameManager.visited.size(), GameManager.room_total]
 	var p := GameManager.player
 	if p:
 		_flash_label.text = "손전등 [F]  %s" % ("ON" if p.flashlight_on else "OFF")
@@ -40,6 +51,44 @@ func _on_interact_target_changed(target: Node) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if GameManager.has_won and event.is_action_pressed("restart"):
 		GameManager.restart()
+	elif event.is_action_pressed("map"):
+		toggle_map()
+
+
+## [M] 약도 열고 닫기 (쪽지를 주운 뒤, 정제·사망·탈출 중이 아닐 때)
+func toggle_map() -> void:
+	if map.visible:
+		map.visible = false
+		return
+	if GameManager.has_map and not GameManager.in_minigame and not GameManager.is_dead and not GameManager.has_won:
+		map.open()
+
+
+func _process(delta: float) -> void:
+	if _toast_t > 0.0:
+		_toast_t -= delta
+		_toast.modulate.a = clampf(_toast_t, 0.0, 1.0)
+		if _toast_t <= 0.0:
+			_toast.visible = false
+	if map.visible and (GameManager.in_minigame or GameManager.is_dead):
+		map.visible = false
+
+
+func _show_toast(text: String, seconds := 3.5) -> void:
+	_toast.text = text
+	_toast.visible = true
+	_toast.modulate.a = 1.0
+	_toast_t = seconds
+
+
+func _on_room_entered(_id: String, title: String, desc: String, first_time: bool) -> void:
+	_dex.text = "방 도감  %d / %d" % [GameManager.visited.size(), GameManager.room_total]
+	_show_toast(title + "\n" + desc + ("\n방 도감 +1" if first_time else ""))
+
+
+func _on_map_picked() -> void:
+	_dex.visible = true
+	_show_toast("3층 약도를 얻었다\n[M] 키로 언제든 펼쳐 볼 수 있다", 4.0)
 
 
 # ---------------------------------------------------------------- 구성
@@ -114,8 +163,36 @@ func _build() -> void:
 	_center.set_anchors_preset(Control.PRESET_CENTER)
 	_center.offset_left = -450
 	_center.offset_right = 450
-	_center.offset_top = -140
-	_center.offset_bottom = 140
+	_center.offset_top = -200
+	_center.offset_bottom = 200
+
+	_dex = Label.new()
+	_dex.text = "방 도감  0 / %d" % GameManager.room_total
+	_dex.add_theme_font_size_override("font_size", 16)
+	_dex.modulate = Color(0.75, 0.85, 1.0)
+	add_child(_dex)
+	_dex.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_dex.offset_left = 24
+	_dex.offset_top = 50
+	_dex.offset_right = 420
+	_dex.offset_bottom = 74
+
+	_toast = Label.new()
+	_toast.visible = false
+	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast.add_theme_font_size_override("font_size", 20)
+	_toast.add_theme_color_override("font_color", Color(0.85, 0.92, 1.0))
+	_toast.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	_toast.add_theme_constant_override("outline_size", 6)
+	add_child(_toast)
+	_toast.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_toast.offset_top = 90
+	_toast.offset_bottom = 190
+
+	map = preload("res://scripts/floor_map.gd").new()
+	add_child(map)
+	quiz = preload("res://scripts/quiz.gd").new()
+	add_child(quiz)
 
 	_debug = Label.new()
 	_debug.text = "MONSTER: DORMANT"
@@ -141,7 +218,14 @@ func _on_player_died() -> void:
 
 
 func _on_game_won() -> void:
-	_show_center("ESCAPED\n\n세 번의 정제, 하나의 탈출.\n\n[R]  다시 시작", Color(0.4, 1.0, 0.6))
+	map.visible = false
+	_toast.visible = false
+	quiz.start()
+
+
+func _on_quiz_finished(score: int, total: int) -> void:
+	_show_center("ESCAPED\n\n약도 퀴즈 %d / %d   ·   방 도감 %d / %d\n\n대피 안내: 불이 나면 엘리베이터 대신 비상계단으로.\n대피안내도의 초록 비상구 표시를 따라가세요.\n\n[R]  다시 시작"
+		% [score, total, GameManager.visited.size(), GameManager.room_total], Color(0.4, 1.0, 0.6))
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 

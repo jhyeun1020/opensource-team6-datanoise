@@ -51,7 +51,7 @@ func _run() -> void:
 	_check(terminals.size() == GameManager.TOTAL_NODES, "터미널 %d개 배치" % GameManager.TOTAL_NODES)
 
 	var doors := get_tree().get_nodes_in_group("doors")
-	_check(doors.size() == 3, "문 3개 배치")
+	_check(doors.size() == 1 and doors[0].required_nodes == GameManager.TOTAL_NODES, "메인 게이트(탈출 엘리베이터) 배치")
 
 	_check(monster.state == monster.State.DORMANT, "시작 시 괴물 비활성(DORMANT)")
 	_check(player.flashlight_on, "시작 시 손전등 켜짐")
@@ -63,7 +63,7 @@ func _run() -> void:
 	if start_doors.size() == 1:
 		var sd = start_doors[0]
 		# 테스트 중 실제 마우스가 움직여도 결과가 같도록 시작 방향(+x)을 다시 맞춘다
-		player.rotation = Vector3(0, -PI / 2, 0)
+		player.rotation = Vector3(0, Level.START_YAW, 0)
 		player.head.rotation = Vector3.ZERO
 		# 레이캐스트 → 상호작용 대상 갱신은 물리 프레임 순서에 따라 한두 프레임 늦을 수 있다
 		for i in 10:
@@ -74,6 +74,21 @@ func _run() -> void:
 		player._try_interact()
 		await get_tree().create_timer(1.4).timeout
 		_check(sd.is_open and not sd.can_interact(), "E로 로비 문 열림")
+
+	# ---- 학습: 3층 약도 쪽지 → [M] 약도
+	var hud := get_tree().root.find_child("HUD", true, false)
+	var notes := get_tree().get_nodes_in_group("map_note")
+	_check(notes.size() == 1 and notes[0].can_interact(), "계단실에 3층 약도 쪽지")
+	if notes.size() == 1:
+		notes[0].interact(player)
+		await _frames(2)
+	_check(GameManager.has_map, "쪽지를 주우면 약도 획득")
+	hud.toggle_map()
+	await _frames(2)
+	_check(hud.map.visible and hud.map.room_at(hud.map._to_px(Vector2(40.6, -5.0))) == "ML303", "[M] 약도가 열리고 실제 방 위치를 그림 (ML303)")
+	hud.toggle_map()
+	await _frames(1)
+	_check(not hud.map.visible, "[M] 약도 닫힘")
 
 	# ---- 노드 3개 순서대로 정제
 	for t in terminals:
@@ -114,12 +129,17 @@ func _run() -> void:
 		if idx == 1:
 			_check(monster.state != monster.State.DORMANT and monster.visible, "노드 1 이후 괴물 활성화")
 
+	# ---- 학습: 방 도감 (노드가 있는 방에 들어갔으니 기록돼 있어야 한다)
+	_check(GameManager.room_total >= 19, "방 도감 대상 %d개" % GameManager.room_total)
+	_check(GameManager.visited.has("ML303") and GameManager.visited.has("ML314") and GameManager.visited.has("ML315"),
+		"들어간 방이 방 도감에 기록 (%s)" % [GameManager.visited.keys()])
+
 	# ---- 방 문: 열기·닫기 / 잠긴 문 / 괴물이 밀어 열기
 	var room_doors := get_tree().get_nodes_in_group("room_doors")
 	var open_doors := room_doors.filter(func(d): return not d.locked)
 	var locked_doors := room_doors.filter(func(d): return d.locked)
-	_check(open_doors.size() == 9 and locked_doors.size() == 8, "방 문 배치 (열리는 문 %d / 잠긴 문 %d)" % [open_doors.size(), locked_doors.size()])
-	if open_doors.size() >= 2 and locked_doors.size() >= 1:
+	_check(open_doors.size() == 23 and locked_doors.size() == 1, "방 문 배치 (열리는 문 %d / 잠긴 문 %d)" % [open_doors.size(), locked_doors.size()])
+	if open_doors.size() >= 2:
 		var rd = open_doors[0]
 		rd.interact(player)
 		await get_tree().create_timer(0.8).timeout
@@ -127,10 +147,11 @@ func _run() -> void:
 		rd.interact(player)
 		await get_tree().create_timer(0.8).timeout
 		_check(not rd.is_open and absf(rd.rotation.y - rd._closed_rot) < 0.05, "E로 방 문 닫힘")
-		var ld = locked_doors[0]
-		ld.interact(player)
-		await get_tree().create_timer(0.3).timeout
-		_check(not ld.is_open, "잠긴 문은 열리지 않음")
+		if locked_doors.size() > 0:
+			var ld = locked_doors[0]
+			ld.interact(player)
+			await get_tree().create_timer(0.3).timeout
+			_check(not ld.is_open, "잠긴 문은 열리지 않음")
 		var bash = open_doors[1]
 		var back: Vector3 = monster.global_position
 		monster.global_position = bash.global_transform * Vector3(bash.width * 0.5, 0.1, 0.6)
@@ -141,7 +162,8 @@ func _run() -> void:
 
 	# ---- 문이 다 열린 뒤 괴물이 좁은 문을 지나 모든 구역으로 길을 찾는지 (실측 폭 2.5m 복도, 2m 문)
 	var nav_map: RID = monster.agent.get_navigation_map()
-	for goal in Level.NAV_TEST_POINTS:
+	var level := get_tree().root.find_child("Main", true, false)
+	for goal in level.nav_test_points():
 		var path := NavigationServer3D.map_get_path(nav_map, monster.spawn_position, goal, true)
 		var reached: bool = path.size() > 0 and Vector2(path[-1].x, path[-1].z).distance_to(Vector2(goal.x, goal.z)) < 0.6
 		_check(reached, "괴물 스폰 → (%.0f, %.0f) 길찾기 가능" % [goal.x, goal.z])
@@ -198,3 +220,14 @@ func _run() -> void:
 	player.global_position = Level.EXIT_POS
 	await _frames(3)
 	_check(GameManager.has_won, "탈출 트리거 → 승리")
+
+	# ---- 학습: 탈출 후 약도 퀴즈 → 결과 화면의 대피 안내
+	await _frames(3)
+	var hud2 := get_tree().root.find_child("HUD", true, false)
+	var quiz = hud2.quiz
+	_check(quiz.visible and quiz.current_answer() != "", "탈출 후 약도 퀴즈 시작")
+	for k in 3:
+		quiz.answer(quiz.current_answer())
+		await get_tree().create_timer(quiz.FEEDBACK_TIME + 0.2).timeout
+	_check(quiz.score == 3 and not quiz.visible, "퀴즈 3문제 정답 처리 (점수 %d)" % quiz.score)
+	_check(hud2._center.visible and hud2._center.text.find("비상계단") != -1, "결과 화면에 점수·방 도감·대피 안내")
