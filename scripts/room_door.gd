@@ -14,6 +14,7 @@ const DOOR_LAYER := 4
 @export var height := 2.2
 @export var open_angle_deg := 95.0   # 방 안쪽으로 열리는 방향(부호 포함)
 @export var locked := false
+@export var glass := false            # 유리문 (서버실)
 @export var open_duration := 0.6
 
 var is_open := false
@@ -34,6 +35,11 @@ func _ready() -> void:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.3, 0.27, 0.24) if not locked else Color(0.24, 0.22, 0.2)
 	mat.roughness = 0.6
+	if glass:
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_color = Color(0.55, 0.7, 0.75, 0.28)
+		mat.metallic = 0.4
+		mat.roughness = 0.05
 	var mesh := MeshInstance3D.new()
 	var box := BoxMesh.new()
 	box.size = Vector3(width, height, 0.06)

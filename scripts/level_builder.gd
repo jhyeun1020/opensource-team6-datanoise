@@ -119,6 +119,14 @@ var _book_mat: StandardMaterial3D
 var _locker_mat: StandardMaterial3D
 var _counter_mat: StandardMaterial3D
 var _white_mat: StandardMaterial3D
+var _glass_mat: StandardMaterial3D
+var _window_mat: StandardMaterial3D
+var _seat_mat: StandardMaterial3D
+var _ev_mat: StandardMaterial3D
+var _cabinet_mat: StandardMaterial3D
+var _plant_mat: StandardMaterial3D
+var _red_mat: StandardMaterial3D
+var _exit_sign_mat: StandardMaterial3D
 
 var _nav_points: Array[Vector3] = []   # 방마다 문 안쪽 한 점 (스모크 테스트 길찾기 검사용)
 
@@ -162,6 +170,7 @@ func rebuild() -> void:
 	_place_gate_and_exit()
 	_place_terminals()
 	_place_lights()
+	_place_safety()
 
 
 ## 스모크 테스트용: 괴물이 길을 찾아 들어갈 수 있어야 하는 점들
@@ -230,6 +239,21 @@ func _make_materials() -> void:
 	_locker_mat = _mat(Color(0.3, 0.24, 0.16), 0.7)
 	_counter_mat = _mat(Color(0.45, 0.25, 0.05), 0.6)
 	_white_mat = _mat(Color(0.7, 0.7, 0.68), 0.4)
+	_glass_mat = _mat(Color(0.55, 0.7, 0.75, 0.22), 0.05, 0.4)
+	_glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_window_mat = _mat(Color(0.03, 0.05, 0.09), 0.1, 0.5)
+	_window_mat.emission_enabled = true
+	_window_mat.emission = Color(0.05, 0.08, 0.15)
+	_window_mat.emission_energy_multiplier = 0.3
+	_seat_mat = _mat(Color(0.06, 0.06, 0.07), 0.6)
+	_ev_mat = _mat(Color(0.25, 0.21, 0.19), 0.6)     # 엘리베이터 주변 짙은 갈색 패널 (영상)
+	_cabinet_mat = _mat(Color(0.55, 0.47, 0.36), 0.7)  # 베이지 수납장
+	_plant_mat = _mat(Color(0.12, 0.35, 0.15), 0.9)
+	_red_mat = _mat(Color(0.7, 0.05, 0.05), 0.5)
+	_exit_sign_mat = _mat(Color(0.05, 0.4, 0.15), 0.5)
+	_exit_sign_mat.emission_enabled = true
+	_exit_sign_mat.emission = Color(0.1, 0.9, 0.3)
+	_exit_sign_mat.emission_energy_multiplier = 1.5
 
 
 # ---------------------------------------------------------------- 바닥
@@ -268,7 +292,16 @@ func _build_walls() -> void:
 			else:
 				n_gaps2.append(g)
 	_wall_r(Vector2(HALL_NW.x, -CW), Vector2(LOBBY_X.x, -CW), n_gaps)
-	_wall_r(Vector2(LOBBY_X.y, -CW), Vector2(EAST_END, -CW), n_gaps2)
+	# ML303 서버실 앞은 유리벽 (영상 #29~#37), 나머지는 일반 벽
+	var g303: Array = []
+	var g_rest: Array = []
+	for g in n_gaps2:
+		if g[0] < STAIR_N.x1:
+			g303.append(g)
+		else:
+			g_rest.append(g)
+	_glass_wall_r(Vector2(LOBBY_X.y, -CW), Vector2(STAIR_N.x1, -CW), g303)
+	_wall_r(Vector2(STAIR_N.x1, -CW), Vector2(EAST_END, -CW), g_rest)
 	# 본 복도 남쪽 벽 (남쪽 계단 앞부터 동쪽 끝까지)
 	var s_gaps: Array = []
 	for r in SOUTH_ROOMS:
@@ -334,7 +367,7 @@ func _rect_room(r: Array, s: float) -> void:
 		var x := _door_x(r, dx)
 		var door_w := DOOR_REAL * MAP_SCALE
 		var hinge := _w(x, s * CW) - Vector2(door_w * 0.5 - 0.02, 0)
-		_room_door(hinge, u, door_w - 0.05, v, false)
+		_room_door(hinge, u, door_w - 0.05, v, false, r[1] == "server")
 		var face := _w(x, s * CW) - v * (WALL_T * 0.5 + 0.02)
 		_sign(r[0] + ("\n" + label if label != "" else ""), Vector3(face.x, 2.6, face.y), 0.0 if s < 0 else PI)
 		_nav_points.append(Vector3(face.x, 0, face.y) + Vector3(v.x, 0, v.y) * (WALL_T + 1.4))
@@ -364,36 +397,57 @@ func _build_lobby_and_stairs() -> void:
 	var lx1 := LOBBY_X.y * MAP_SCALE
 	var lz0 := -CW * MAP_SCALE
 	var lz1 := NORTH_OUT * MAP_SCALE
-	# 로비 엘리베이터 (작동 안 함): 서쪽 벽에 붙은 승강로 덩어리
+	# 로비 엘리베이터 (작동 안 함): 서쪽 벽 북쪽에 붙은 승강로, 문은 남쪽(복도 쪽)을 본다 (영상 #42 #72)
 	var ev0 := _w(LOBBY_EV.x0, LOBBY_EV.z0)
 	var ev1 := _w(LOBBY_EV.x1, NORTH_OUT)
 	_box(nav_region, Vector3((ev0.x + ev1.x) * 0.5, WALL_H * 0.5, (ev0.y + ev1.y) * 0.5),
-		Vector3(ev1.x - ev0.x, WALL_H, absf(ev1.y - ev0.y)), _wall_mat)
-	var evz := (ev0.y + ev1.y) * 0.5
-	_box(_extras, Vector3(ev1.x + 0.03, 1.1, evz), Vector3(0.05, 2.2, 1.6), _metal_mat, false)
-	_sign("엘리베이터\n(점검 중)", Vector3(ev1.x + 0.06, 2.5, evz), PI / 2)
-	# VR 체험 코너 (영상: 주황 펜스로 반쯤 가린 공간, 안에 큰 체험용 의자와 컴퓨터 데스크, 들어갈 수 있음)
-	var fx0 := LOBBY_EV.x1 * MAP_SCALE + 0.6   # 엘리베이터 동쪽, 북쪽 창가
-	var fx1 := fx0 + 4.0
+		Vector3(ev1.x - ev0.x, WALL_H, absf(ev1.y - ev0.y)), _ev_mat)
+	var evx := (ev0.x + ev1.x) * 0.5
+	_box(_extras, Vector3(evx, 1.1, ev0.y + 0.03), Vector3(1.6, 2.2, 0.05), _metal_mat, false)
+	_sign("엘리베이터\n(점검 중)", Vector3(evx, 2.5, ev0.y + 0.06), 0.0)
+	_extinguisher(Vector2(ev1.x - 0.3, ev0.y + 0.3))
+
+	# VR 체험 코너 (영상 #43~#52 #64 #72): 북쪽 창가, 엘리베이터 바로 동쪽.
+	# 주황 칸막이 펜스가 ㄱ자(남쪽 + 동쪽)로 막고, 엘리베이터 쪽(서쪽)이 트여 들어갈 수 있다.
+	var fx0 := ev1.x + 1.3
+	var fx1 := fx0 + 3.4
 	var fz_back := lz1 + WALL_T * 0.5
-	var fz_front := lz1 + 3.6
+	var fz_front := lz1 + 3.4
 	var fence_h := 1.2
-	_box(nav_region, Vector3((fx0 + fx1) * 0.5, fence_h * 0.5, fz_front), Vector3(fx1 - fx0, fence_h, 0.06), _counter_mat)        # 앞 펜스
-	_box(nav_region, Vector3(fx0, fence_h * 0.5, (fz_back + fz_front) * 0.5), Vector3(0.06, fence_h, fz_front - fz_back), _counter_mat)  # 서쪽 펜스
-	var open_z := fz_front - 1.7   # 동쪽 펜스는 앞쪽 1.7m 를 비워 입구로
-	_box(nav_region, Vector3(fx1, fence_h * 0.5, (fz_back + open_z) * 0.5), Vector3(0.06, fence_h, open_z - fz_back), _counter_mat)
-	var vr := Vector2(fx0 + 1.1, fz_back + 1.5)
-	_box(nav_region, Vector3(vr.x, 0.2, vr.y), Vector3(1.3, 0.4, 1.3), _rack_mat)                    # 체험 의자 받침
-	_box(nav_region, Vector3(vr.x, 0.65, vr.y), Vector3(0.75, 0.5, 0.75), _locker_mat)               # 좌석
-	_box(_extras, Vector3(vr.x, 1.2, vr.y - 0.33), Vector3(0.75, 0.9, 0.12), _locker_mat, false)     # 등받이
-	_box(_extras, Vector3(vr.x, 1.75, vr.y - 0.2), Vector3(0.22, 0.12, 0.18), _white_mat, false)     # VR 헤드셋
-	_box(nav_region, Vector3(fx1 - 1.0, 0.375, fz_back + 0.45), Vector3(1.4, 0.75, 0.6), _desk_mat)  # 컴퓨터 데스크
-	_box(_extras, Vector3(fx1 - 1.0, 1.1, fz_back + 0.3), Vector3(0.9, 0.55, 0.05), _screen_mat, false)
-	_box(_extras, Vector3(fx1 - 0.4, 1.03, fz_back + 0.45), Vector3(0.25, 0.55, 0.5), _rack_mat, false)  # 큰 본체
+	_fence(Vector3((fx0 + fx1) * 0.5, 0, fz_front), Vector3(fx1 - fx0, fence_h, 0.06))   # 남쪽 펜스
+	_fence(Vector3(fx1, 0, (fz_back + fz_front) * 0.5), Vector3(0.06, fence_h, fz_front - fz_back))  # 동쪽 펜스
+	# 체험용 의자(레이싱 시트형): 동쪽 컴퓨터를 본다
+	var vr := Vector2(fx0 + 1.0, (fz_back + fz_front) * 0.5)
+	_box(nav_region, Vector3(vr.x, 0.15, vr.y), Vector3(1.5, 0.3, 1.0), _rack_mat)                   # 받침 프레임
+	_box(nav_region, Vector3(vr.x, 0.55, vr.y), Vector3(0.7, 0.5, 0.7), _seat_mat)                   # 좌석
+	_box(_extras, Vector3(vr.x - 0.33, 1.15, vr.y), Vector3(0.14, 1.0, 0.7), _seat_mat, false)       # 등받이 (서쪽)
+	_box(_extras, Vector3(vr.x + 0.55, 0.8, vr.y), Vector3(0.1, 0.12, 0.5), _metal_mat, false)       # 핸들 거치대
+	_box(_extras, Vector3(vr.x - 0.05, 1.5, vr.y), Vector3(0.18, 0.12, 0.22), _white_mat, false)     # VR 헤드셋
+	# 컴퓨터 데스크: 동쪽 펜스에 붙어 서쪽(의자)을 본다. 큰 모니터 + 큰 본체
+	var dx := fx1 - 0.4
+	_box(nav_region, Vector3(dx, 0.375, vr.y), Vector3(0.6, 0.75, 1.6), _desk_mat)
+	_box(_extras, Vector3(dx - 0.05, 1.15, vr.y), Vector3(0.05, 0.6, 1.0), _screen_mat, false)
+	_box(_extras, Vector3(dx, 1.0, vr.y + 0.6), Vector3(0.5, 0.5, 0.25), _rack_mat, false)
 	_sign("VR 체험", Vector3((fx0 + fx1) * 0.5, 1.45, fz_front + 0.05), 0.0)
-	# 동쪽 벽 화이트보드, 서쪽 벽 게시판·책장
+
+	# 펜스와 계단실 문 사이 (영상 #45 #50~#52): 사무용 의자 여러 개와 작은 학생용 책상
+	var px := (fx1 + lx1) * 0.5
+	for k in 2:
+		_chair(Vector2(px - 0.45, fz_back + 0.8 + k * 0.9), PI / 2)
+		_chair(Vector2(px + 0.45, fz_back + 0.8 + k * 0.9), -PI / 2)
+	_box(nav_region, Vector3(px, 0.36, fz_back + 2.6), Vector3(0.6, 0.72, 0.45), _desk_mat)      # 학생용 책상
+	_chair(Vector2(px, fz_back + 3.1), PI)
+	# 북쪽 벽 창문
+	_window(Vector3((ev1.x + lx1) * 0.5, 1.7, lz1 + WALL_T * 0.5 + 0.02), lx1 - ev1.x - 0.6, 0.0)
+
+	# 동쪽 벽 화이트보드 (계단실 문 남쪽, 영상 #44 #46)
 	_box(_extras, Vector3(lx1 - WALL_T * 0.5 - 0.03, 1.5, lz0 - 3.6), Vector3(0.05, 1.2, 3.0), _white_mat, false)
-	_box(_extras, Vector3(lx0 + WALL_T * 0.5 + 0.03, 1.5, lz0 - 2.5), Vector3(0.05, 1.3, 2.4), _board_mat, false)
+	# 서쪽 벽: 학과 게시판 + 붙박이 책장 (영상 #47 #70~#71), 그 위 학과 이름
+	var wx := lx0 + WALL_T * 0.5
+	_box(_extras, Vector3(wx + 0.03, 1.4, lz0 - 2.4), Vector3(0.05, 1.3, 2.2), _board_mat, false)
+	_box(_extras, Vector3(wx + 0.06, 2.12, lz0 - 2.4), Vector3(0.08, 0.06, 2.4), _white_mat, false)
+	_builtin_shelf(Vector3(wx + 0.2, 0, lz0 - 5.2), Vector2(0.4, 2.2), PI / 2)
+	_sign("SCH PRIME\n빅데이터공학과", Vector3(wx + 0.05, 2.45, lz0 - 2.4), PI / 2)
 	# 학과 표지
 	_sign("SCH 미디어랩스관 3층\nAI·빅데이터학과", Vector3((lx0 + lx1) * 0.5, 2.3, lz1 + WALL_T * 0.5 + 0.03), 0.0)
 	_nav_points.append(Vector3((lx0 + lx1) * 0.5, 0, lz0 - 2.0))
@@ -525,9 +579,20 @@ func _build_hall_and_wing() -> void:
 	var evx := EV_S.x0 * MAP_SCALE - WALL_T * 0.5 - 0.03
 	_box(_extras, Vector3(evx, 1.1, evz), Vector3(0.05, 2.2, 1.6), _metal_mat, false)
 	_sign("엘리베이터\n화재 시 사용 금지", Vector3(evx - 0.02, 2.6, evz), -PI / 2)
-	var wc := _w(-0.6, SOUTH_OUT)
-	_box(nav_region, Vector3(wc.x + 0.5, 0.6, wc.y - WALL_T * 0.5 - 0.3), Vector3(0.4, 1.2, 0.4), _white_mat)  # 정수기
-	_box(nav_region, Vector3(wc.x + 2.0, 0.9, wc.y - WALL_T * 0.5 - 0.2), Vector3(1.6, 1.8, 0.35), _shelf_mat)
+	# 홀 남쪽 창가 (영상 #93~#98): 기둥, 정수기·휴지통, 창틀 화분, 엘리베이터 옆 소화기
+	var sw := SOUTH_OUT * MAP_SCALE - WALL_T * 0.5
+	var col_x := EV_S.x0 * MAP_SCALE - 1.0
+	_box(nav_region, Vector3(col_x, WALL_H * 0.5, sw - 0.4), Vector3(0.8, WALL_H, 0.8), _wall_mat)   # 창가 기둥
+	_box(nav_region, Vector3(col_x - 1.0, 0.65, sw - 0.25), Vector3(0.35, 1.3, 0.35), _white_mat)    # 정수기
+	_box(nav_region, Vector3(col_x - 1.5, 0.35, sw - 0.2), Vector3(0.25, 0.7, 0.25), _metal_mat)     # 휴지통
+	_window(Vector3((ML315[2].x * MAP_SCALE + col_x - 0.4) * 0.5, 1.7, sw + 0.02), col_x - 0.4 - ML315[2].x * MAP_SCALE - 0.4, 0.0, true)
+	_extinguisher(Vector2(EV_S.x0 * MAP_SCALE - WALL_T * 0.5 - 0.15, SOUTH_OUT * MAP_SCALE - 1.6))
+	# ML315 동쪽 벽(홀 쪽): 흰 붙박이 책장 + 화분, 포스터 (영상 #93 #95 #98)
+	var ex := ML315[1].x * MAP_SCALE + WALL_T * 0.5
+	for k in 2:
+		_builtin_shelf(Vector3(ex + 0.2, 0, (ML315[1].y + 1.4 + k * 1.6) * MAP_SCALE), Vector2(0.4, 2.2), -PI / 2, true)
+	_box(_extras, Vector3(ex + 0.03, 1.5, (ML315[2].y - 0.9) * MAP_SCALE), Vector3(0.05, 1.2, 1.6), _board_mat, false)  # 포스터 게시판
+	_box(nav_region, Vector3(ex + 0.25, 0.45, (ML315[1].y + 0.6) * MAP_SCALE), Vector3(0.5, 0.9, 1.4), _cabinet_mat)    # 낮은 수납장
 	_nav_points.append(Vector3(_w(0.8, 4.5).x, 0, _w(0.8, 4.5).y))
 	_nav_points.append(Vector3(_wv(mid - d * 2.0 + n * 0.0).x, 0, _wv(mid - d * 2.0).y))
 
@@ -717,6 +782,128 @@ func _furnish_restroom(origin: Vector2, u: Vector2, v: Vector2, w: float, depth:
 	_lb(origin, u, v, w * 0.5 - WALL_T * 0.5 - 0.3, depth * 0.4, 0.0, Vector3(0.5, 0.85, 2.0), _white_mat)
 
 
+
+# ---------------------------------------------------------------- 디테일 도우미 (영상 참조)
+
+## 유리벽 (실제 좌표). 강철 프레임 기둥을 일정 간격으로 세우고, 출입구 위는 유리 인방.
+func _glass_wall_r(a: Vector2, b: Vector2, gaps: Array = []) -> void:
+	var wa := _wv(a)
+	var wb := _wv(b)
+	var length := wa.distance_to(wb)
+	var dir := (wb - wa) / length
+	var rot := atan2(-dir.y, dir.x)
+	var cuts: Array = []
+	for g in gaps:
+		cuts.append([g[0] * MAP_SCALE - wa.x, g[1] * MAP_SCALE - wa.x])
+	var cur := 0.0
+	var pieces: Array = []
+	for c in cuts:
+		pieces.append([cur, c[0]])
+		var lc: Vector2 = wa + dir * ((c[0] + c[1]) * 0.5)
+		var lintel := _box(nav_region, Vector3(lc.x, (DOOR_H + WALL_H) * 0.5, lc.y), Vector3(c[1] - c[0], WALL_H - DOOR_H, 0.08), _glass_mat)
+		lintel.rotation.y = rot
+		cur = c[1]
+	pieces.append([cur, length])
+	for p in pieces:
+		var l: float = p[1] - p[0]
+		if l < 0.02:
+			continue
+		var c2: Vector2 = wa + dir * ((p[0] + p[1]) * 0.5)
+		var pane := _box(nav_region, Vector3(c2.x, WALL_H * 0.5, c2.y), Vector3(l, WALL_H, 0.08), _glass_mat)
+		pane.rotation.y = rot
+	var s := 0.0
+	while s <= length + 0.01:
+		var pp := wa + dir * s
+		_box(_extras, Vector3(pp.x, WALL_H * 0.5, pp.y), Vector3(0.08, WALL_H, 0.12), _metal_mat, false)
+		s += 1.5
+	var mid := (wa + wb) * 0.5
+	_box(_extras, Vector3(mid.x, 0.06, mid.y), Vector3(length, 0.12, 0.12), _metal_mat, false)   # 아래 프레임
+	_sign("SCH 미디어랩스 PRIME · 빅데이터공학과", Vector3(mid.x + 1.5, 1.0, mid.y + 0.06), 0.0)
+
+
+## 주황 칸막이 펜스 (아래 흰 패널 + 위 주황 띠)
+func _fence(center: Vector3, size: Vector3) -> void:
+	_box(nav_region, Vector3(center.x, size.y * 0.35, center.z), Vector3(size.x, size.y * 0.7, size.z), _white_mat)
+	_box(_extras, Vector3(center.x, size.y * 0.85, center.z), Vector3(size.x + 0.01, size.y * 0.3, size.z + 0.01), _counter_mat, false)
+
+
+## 사무용 의자 (월드 x-z, yaw = 의자가 보는 방향 회전)
+func _chair(p: Vector2, yaw: float) -> void:
+	var seat := _box(nav_region, Vector3(p.x, 0.25, p.y), Vector3(0.5, 0.5, 0.5), _seat_mat)
+	seat.rotation.y = yaw
+	var back := _box(_extras, Vector3(p.x, 0.8, p.y) + Vector3(sin(yaw), 0, cos(yaw)) * -0.22, Vector3(0.48, 0.6, 0.06), _seat_mat, false)
+	back.rotation.y = yaw
+
+
+## 흰 붙박이 책장 (월드 위치, size = (깊이, 높이), yaw: 앞면이 보는 방향 회전). plants = 위 칸 화분
+func _builtin_shelf(pos: Vector3, size: Vector2, yaw: float, plants := false) -> void:
+	var body := _box(nav_region, Vector3(pos.x, size.y * 0.5, pos.z), Vector3(1.4, size.y, size.x), _white_mat)
+	body.rotation.y = yaw
+	var fwd := Vector3(sin(yaw), 0, cos(yaw))
+	for k in 3:
+		var stack := _box(_extras, Vector3(pos.x, 0.5 + k * 0.6, pos.z) + fwd * (size.x * 0.5 + 0.01), Vector3(1.0, 0.25, 0.02), _book_mat, false)
+		stack.rotation.y = yaw
+	if plants:
+		_box(_extras, Vector3(pos.x, size.y + 0.2, pos.z), Vector3(0.3, 0.4, 0.3), _plant_mat, false)
+
+
+## 창문 띠 (바깥 벽 안쪽 면). yaw = 창이 보는 방향, sill_plants = 창틀 화분
+func _window(center: Vector3, width: float, yaw: float, sill_plants := false) -> void:
+	if width <= 0.2:
+		return
+	var w := _box(_extras, center, Vector3(width, 1.3, 0.03), _window_mat, false)
+	w.rotation.y = yaw
+	if sill_plants:
+		var fwd := Vector3(sin(yaw), 0, cos(yaw))
+		var right := Vector3(cos(yaw), 0, -sin(yaw))
+		var n := int(width / 0.8)
+		for i in n:
+			var p := center + right * (-width * 0.5 + 0.4 + i * 0.8) + fwd * 0.15
+			_box(_extras, Vector3(p.x, 1.05, p.z), Vector3(0.2, 0.2, 0.2), _plant_mat, false)
+
+
+## 소화기 (월드 x-z): 빨간 통
+func _extinguisher(p: Vector2) -> void:
+	_box(_extras, Vector3(p.x, 0.27, p.y), Vector3(0.18, 0.54, 0.18), _red_mat, false)
+
+
+## 옥내소화전 함 (월드 위치, 앞면 방향)
+func _hydrant(pos: Vector3, yaw: float) -> void:
+	var b := _box(_extras, pos, Vector3(0.75, 1.1, 0.12), _red_mat, false)
+	b.rotation.y = yaw
+	var l := Label3D.new()
+	l.text = "소화전"
+	l.font_size = 28
+	l.pixel_size = 0.004
+	l.double_sided = false
+	_extras.add_child(l)
+	l.position = pos + Vector3(sin(yaw), 0, cos(yaw)) * 0.07 + Vector3(0, 0.3, 0)
+	l.rotation.y = yaw
+
+
+## 대피안내도의 소화기·옥내소화전 위치와 천장 비상구 유도등
+func _place_safety() -> void:
+	var f := WALL_T * 0.5 + 0.12
+	for p in [Vector2(41.6, -CW), Vector2(43.5, CW), Vector2(3.8, CW)]:
+		var z: float = p.y * MAP_SCALE + (f if p.y < 0 else -f)
+		_extinguisher(Vector2(p.x * MAP_SCALE, z))
+	_extinguisher(Vector2(EAST_END * MAP_SCALE - f, 0.8))
+	_hydrant(Vector3(40.25 * MAP_SCALE, 1.05, -CW * MAP_SCALE + WALL_T * 0.5 + 0.07), 0.0)
+	_hydrant(Vector3(STAIR_S_X.x * MAP_SCALE - WALL_T * 0.5 - 0.07, 1.05, 2.6 * MAP_SCALE), -PI / 2)
+	# 천장 유도등: 복도를 따라 서쪽(남쪽 비상계단) 방향
+	for x in [12.0, 24.0, 36.0, 47.0]:
+		var p := Vector3(x * MAP_SCALE, WALL_H - 0.25, 0.0)
+		_box(_extras, p, Vector3(0.05, 0.3, 0.9), _exit_sign_mat, false)
+		var l := Label3D.new()
+		l.text = "◀ 비상구"
+		l.font_size = 30
+		l.pixel_size = 0.005
+		l.double_sided = false
+		l.modulate = Color(0.85, 1.0, 0.9)
+		_extras.add_child(l)
+		l.position = p + Vector3(0.04, 0, 0)
+		l.rotation.y = PI / 2
+
 # ---------------------------------------------------------------- 도형 도우미
 
 func _floor_rect_r(x0: float, x1: float, z0: float, z1: float) -> void:
@@ -824,12 +1011,13 @@ func _floor_poly(points: PackedVector2Array) -> void:
 
 
 ## 방 문 하나. hinge = 경첩 위치(월드 x-z), dir = 닫혔을 때 문이 뻗는 방향, into = 방 안쪽 방향.
-func _room_door(hinge: Vector2, dir: Vector2, width: float, into: Vector2, locked: bool) -> void:
+func _room_door(hinge: Vector2, dir: Vector2, width: float, into: Vector2, locked: bool, glass := false) -> void:
 	var door := StaticBody3D.new()
 	door.set_script(RoomDoorScript)
 	door.width = width
 	door.height = DOOR_H
 	door.locked = locked
+	door.glass = glass
 	var rot := atan2(-dir.y, dir.x)
 	var a := deg_to_rad(95.0)
 	var swung := Vector2(cos(rot + a), -sin(rot + a))
