@@ -27,6 +27,7 @@ const TerminalScene := preload("res://scenes/terminal.tscn")
 const DoorScene := preload("res://scenes/door.tscn")
 const StartDoorScript := preload("res://scripts/start_door.gd")
 const RoomDoorScript := preload("res://scripts/room_door.gd")
+const MapNoteScript := preload("res://scripts/map_note.gd")
 
 const MAP_SCALE := 1.6     # 실제 평면을 몇 배로 키울지 (1.0 = 실제 크기, 복도 2.4m)
 const WALL_H := 3.0
@@ -41,7 +42,7 @@ const SOUTH_OUT := 8.68    # 남쪽 바깥 벽
 const EAST_END := 51.1     # 동쪽 끝 벽
 
 # 복도에 붙은 네모난 방: [이름, 종류, x0, x1, 복도 반대쪽 벽 z, 문 중심 x 목록, (표지 문구, 생략 가능)]
-# 교수연구실은 실제 교수님 성함을 넣지 않는다 (본인 동의 없음, 공개 저장소, 공포게임 맥락).
+# 교수연구실 문패는 실제 문패처럼 교수님 성함을 적는다 (ML311 은 공석).
 # 종류: restroom / lab / server / pc / meeting / lecture / prof
 const NORTH_ROOMS := [
 	["남자화장실", "restroom", 0.0, 3.8, NORTH_OUT, [0.85]],
@@ -56,13 +57,23 @@ const NORTH_ROOMS := [
 const SOUTH_ROOMS := [
 	["ML314", "lecture", 7.4, 18.1, SOUTH_OUT, [8.25, 17.6]],
 	["ML313", "lecture", 18.1, 29.0, SOUTH_OUT, [18.8, 28.4]],
-	["ML312", "prof", 29.0, 32.6, SOUTH_OUT, [29.7]],
-	["ML311", "prof", 32.6, 36.4, SOUTH_OUT, [35.8], "교수연구실 (공실)"],
-	["ML310", "prof", 36.4, 40.0, SOUTH_OUT, [37.0]],
-	["ML309", "prof", 40.0, 43.6, SOUTH_OUT, [43.0]],
-	["ML308", "prof", 43.6, 47.4, SOUTH_OUT, [44.3]],
+	["ML312", "prof", 29.0, 32.6, SOUTH_OUT, [29.7], "김진형 교수 연구실"],
+	["ML311", "prof", 32.6, 36.4, SOUTH_OUT, [35.8], "교수 연구실 (공석)"],
+	["ML310", "prof", 36.4, 40.0, SOUTH_OUT, [37.0], "우지영 교수 연구실"],
+	["ML309", "prof", 40.0, 43.6, SOUTH_OUT, [43.0], "김재윤 교수 연구실"],
+	["ML308", "prof", 43.6, 47.4, SOUTH_OUT, [44.3], "조정기 교수 연구실"],
 	["ML307", "lab", 47.4, 51.1, SOUTH_OUT, [50.4]],
 ]
+# 방 안내(학습용 한 줄 설명). 방에 처음 들어가면 화면에 뜨고 방 도감에 쌓인다.
+const KIND_DESC := {
+	"restroom": "화장실",
+	"lab": "AI·빅데이터학과 LAB실 — 연구실·프로젝트 공간",
+	"server": "학과 서버실 — 실습용 서버 장비가 있는 곳 (복도 쪽 유리벽)",
+	"pc": "PC실 — 컴퓨터 실습 수업이 열리는 강의실",
+	"meeting": "학과 회의실",
+	"lecture": "강의실 — 전공 수업이 열리는 곳",
+	"prof": "교수 연구실 — 면담은 미리 메일로 약속하고 찾아가요",
+}
 const KIND_LABEL := {
 	"restroom": "", "lab": "AI·빅데이터 LAB실", "server": "서버실", "pc": "PC실",
 	"meeting": "회의실", "lecture": "강의실", "prof": "교수연구실",
@@ -129,12 +140,16 @@ var _red_mat: StandardMaterial3D
 var _exit_sign_mat: StandardMaterial3D
 
 var _nav_points: Array[Vector3] = []   # 방마다 문 안쪽 한 점 (스모크 테스트 길찾기 검사용)
+var _map_rooms: Array = []             # 약도·방 도감: {id, title, short, desc, kind, poly(월드 x-z)}
+var _map_floors: Array = []            # 약도 바탕: 복도·홀·계단 등 바닥 다각형
 
 
 func _ready() -> void:
 	rebuild()
 	if Engine.is_editor_hint():
 		return
+	GameManager.level = self
+	GameManager.room_total = _map_rooms.size()
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	var nm := NavigationMesh.new()
@@ -160,6 +175,8 @@ func rebuild() -> void:
 	_extras.name = "Generated"
 	add_child(_extras)
 	_nav_points.clear()
+	_map_rooms.clear()
+	_map_floors.clear()
 
 	_make_materials()
 	_build_floors()
@@ -171,6 +188,7 @@ func rebuild() -> void:
 	_place_terminals()
 	_place_lights()
 	_place_safety()
+	_place_map_note()
 
 
 ## 스모크 테스트용: 괴물이 길을 찾아 들어갈 수 있어야 하는 점들
@@ -358,6 +376,12 @@ func _rect_room(r: Array, s: float) -> void:
 	var zfar: float = r[4]
 	_floor_rect_r(x0, x1, minf(zfar, s * CW), maxf(zfar, s * CW))
 	var origin := _w((x0 + x1) * 0.5, s * CW)
+	var short_label: String = r[6] if r.size() > 6 else KIND_LABEL.get(r[1], "")
+	var desc: String = KIND_DESC.get(r[1], "")
+	if r[0] == "ML311":
+		desc = "현재 공석인 교수 연구실"
+	_register_room(r[0], r[0] + (" · " + short_label if short_label != "" else ""), short_label.replace(" 교수 연구실", "").replace("AI·빅데이터 ", ""), desc, r[1],
+		PackedVector2Array([_w(x0, s * CW), _w(x1, s * CW), _w(x1, zfar), _w(x0, zfar)]))
 	var u := Vector2(1, 0)
 	var v := Vector2(0, s)
 	var w := (x1 - x0) * MAP_SCALE
@@ -450,6 +474,8 @@ func _build_lobby_and_stairs() -> void:
 	_sign("SCH PRIME\n빅데이터공학과", Vector3(wx + 0.05, 2.45, lz0 - 2.4), PI / 2)
 	# 학과 표지
 	_sign("SCH 미디어랩스관 3층\nAI·빅데이터학과", Vector3((lx0 + lx1) * 0.5, 2.3, lz1 + WALL_T * 0.5 + 0.03), 0.0)
+	_register_room("LOBBY", "학과 로비", "로비", "학과 로비 — 게시판, VR 체험 코너, 엘리베이터", "lobby",
+		PackedVector2Array([Vector2(lx0, lz0), Vector2(lx1, lz0), Vector2(lx1, lz1), Vector2(lx0, lz1)]))
 	_nav_points.append(Vector3((lx0 + lx1) * 0.5, 0, lz0 - 2.0))
 
 	# 북쪽 계단실 (시작 지점): 동쪽 절반에 계단(장식, 막힘)
@@ -534,6 +560,8 @@ func _build_hall_and_wing() -> void:
 	_wall_r(e, f)
 	_wall_r(f, g)
 	_floor_poly_r(PackedVector2Array([g, a, e, f]))
+	_register_room("ML316", "ML316 · AI·빅데이터 LAB실", "LAB실", "우리 학과 구역의 마지막 방. 여기서부터 사선 복도는 다른 학과 구역", "lab",
+		PackedVector2Array([_wv(g), _wv(a), _wv(e), _wv(f)]))
 	var o316 := _wv((g + a) * 0.5)
 	_furnish_lab(o316, _wv(dir_sa).normalized(), _wv(-n).normalized(), g.distance_to(a) * MAP_SCALE, a.distance_to(e) * MAP_SCALE)
 	_light(Vector3(o316.x, WALL_H - 0.3, o316.y) + Vector3(-n.x, 0, -n.y).normalized() * 4.0, Color(0.35, 0.45, 0.7), 0.35, 7.0)
@@ -544,6 +572,10 @@ func _build_hall_and_wing() -> void:
 	_wall_r(b, c)
 	_wall_r(dd, e)
 	_floor_poly_r(PackedVector2Array(ML315))
+	var p315 := PackedVector2Array()
+	for v in ML315:
+		p315.append(_wv(v))
+	_register_room("ML315", "ML315 · 학회실", "학회실", "학회실 — 학생 학회·동아리 활동 공간", "acad", p315)
 	var into315 := Vector2(-ab.y, ab.x) if Vector2(-ab.y, ab.x).dot(dd - a) > 0.0 else Vector2(ab.y, -ab.x)
 	var hinge315 := _wv(a + ab * (ML315_DOOR_FROM_A - wide * 0.5)) + _wv(ab).normalized() * 0.02
 	_room_door(hinge315, _wv(ab).normalized(), wide * MAP_SCALE - 0.05, _wv(into315).normalized(), false)
@@ -783,6 +815,85 @@ func _furnish_restroom(origin: Vector2, u: Vector2, v: Vector2, w: float, depth:
 
 
 
+
+# ---------------------------------------------------------------- 학습: 약도 데이터 · 방 도감 · 약도 쪽지
+
+## 방 하나를 약도와 방 도감에 등록하고, 들어가면 알려 줄 감지 영역을 만든다 (poly: 월드 x-z, 볼록 다각형)
+func _register_room(id: String, title: String, short: String, desc: String, kind: String, poly: PackedVector2Array) -> void:
+	_map_rooms.append({"id": id, "title": title, "short": short, "desc": desc, "kind": kind, "poly": poly})
+	if Engine.is_editor_hint():
+		return
+	var area := Area3D.new()
+	area.name = "Room_" + id
+	var col := CollisionShape3D.new()
+	var shape := ConvexPolygonShape3D.new()
+	var pts := PackedVector3Array()
+	var c := Vector2.ZERO
+	for v in poly:
+		c += v
+	c /= poly.size()
+	for v in poly:
+		var inner := v + (c - v).normalized() * 0.3   # 벽 두께만큼 안쪽으로
+		pts.append(Vector3(inner.x, 0.2, inner.y))
+		pts.append(Vector3(inner.x, 2.2, inner.y))
+	shape.points = pts
+	col.shape = shape
+	area.add_child(col)
+	_extras.add_child(area)
+	area.body_entered.connect(func(body: Node3D):
+		if body == GameManager.player:
+			GameManager.enter_room(id, title, desc))
+
+
+## 약도 화면이 그릴 데이터 (월드 x-z 좌표)
+func map_data() -> Dictionary:
+	var s1 := _wv(_diag_s1())
+	var s2 := _wv(_diag_s2())
+	var d := _wv(_diag_d()).normalized()
+	var n := _wv(_diag_n()).normalized()
+	var other := PackedVector2Array([s1 - n * 9.0, s2 + n * 9.0, s2 + n * 9.0 + d * 26.0, s1 - n * 9.0 + d * 26.0])
+	return {
+		"rooms": _map_rooms,
+		"floors": _map_floors,
+		"other": other,
+		"exit": Vector2(EXIT_POS.x, EXIT_POS.z),
+		"start": Vector2(START_POS.x, START_POS.z),
+	}
+
+
+## 북쪽 계단실 로비 문 옆 작은 받침대 위의 3층 약도 쪽지 (E 로 주우면 [M] 약도)
+func _place_map_note() -> void:
+	var note := StaticBody3D.new()
+	note.set_script(MapNoteScript)
+	note.name = "MapNote"
+	var stand := MeshInstance3D.new()
+	var sb := BoxMesh.new()
+	sb.size = Vector3(0.5, 1.0, 0.4)
+	stand.mesh = sb
+	stand.material_override = _desk_mat
+	stand.position = Vector3(0, 0.5, 0)
+	note.add_child(stand)
+	var paper := MeshInstance3D.new()
+	var pb := BoxMesh.new()
+	pb.size = Vector3(0.32, 0.01, 0.24)
+	paper.mesh = pb
+	var pm := _mat(Color(0.9, 0.88, 0.8), 0.9)
+	pm.emission_enabled = true
+	pm.emission = Color(0.4, 0.38, 0.3)
+	pm.emission_energy_multiplier = 0.5
+	paper.material_override = pm
+	paper.position = Vector3(0, 1.01, 0)
+	paper.rotation.y = 0.3
+	note.add_child(paper)
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(0.5, 1.05, 0.4)
+	col.shape = shape
+	col.position = Vector3(0, 0.52, 0)
+	note.add_child(col)
+	_extras.add_child(note)
+	note.position = Vector3(STAIR_N.x0 * MAP_SCALE + WALL_T * 0.5 + 0.45, 0, START_DOOR_Z.x * MAP_SCALE - 0.6)
+
 # ---------------------------------------------------------------- 디테일 도우미 (영상 참조)
 
 ## 유리벽 (실제 좌표). 강철 프레임 기둥을 일정 간격으로 세우고, 출입구 위는 유리 인방.
@@ -908,6 +1019,7 @@ func _place_safety() -> void:
 
 func _floor_rect_r(x0: float, x1: float, z0: float, z1: float) -> void:
 	_floor_rect(x0 * MAP_SCALE, x1 * MAP_SCALE, z0 * MAP_SCALE, z1 * MAP_SCALE)
+	_map_floors.append(PackedVector2Array([_w(x0, z0), _w(x1, z0), _w(x1, z1), _w(x0, z1)]))
 
 
 func _floor_poly_r(points: PackedVector2Array) -> void:
@@ -915,6 +1027,7 @@ func _floor_poly_r(points: PackedVector2Array) -> void:
 	for v in points:
 		p.append(v * MAP_SCALE)
 	_floor_poly(p)
+	_map_floors.append(p)
 
 
 ## a→b 벽. gaps = [[시작, 끝], ...]: 축 정렬 벽은 그 축의 월드 좌표, 사선 벽은 a 에서의 월드 거리.

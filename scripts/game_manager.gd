@@ -11,6 +11,8 @@ extends Node
 ##   minigame_started / minigame_finished 터미널 정제 미니게임 시작·종료 (플레이어 입력 잠금 해제용)
 ##   player_died / player_respawned       괴물 접촉 = 즉사 → 마지막 정제 지점에서 재시작
 ##   game_won                             메인 게이트 통과
+##   map_picked                           계단실의 3층 약도 쪽지를 주움 → [M] 으로 약도
+##   room_entered(id, title, desc, first) 방에 들어감 (학습: 방 안내·방 도감)
 
 signal noise_emitted(position: Vector3, loudness: float)
 signal node_purified(node_index: int, purified_count: int)
@@ -19,6 +21,8 @@ signal minigame_finished(terminal: Node, success: bool)
 signal player_died
 signal player_respawned(checkpoint: Vector3)
 signal game_won
+signal map_picked
+signal room_entered(room_id: String, title: String, desc: String, first_time: bool)
 
 const TOTAL_NODES := 3
 const RESPAWN_DELAY := 2.0
@@ -28,6 +32,10 @@ var checkpoint_position := Vector3.ZERO
 var in_minigame := false
 var is_dead := false
 var has_won := false
+var has_map := false
+var visited := {}          # 방 도감: 들어가 본 방 id → true
+var room_total := 0        # 도감에 들어갈 방 개수 (레벨이 채움)
+var level: Node3D = null   # 레벨 생성기 (약도 데이터)
 
 var player: Node3D = null
 var monster: Node3D = null
@@ -44,6 +52,7 @@ const KEYS := {
 	"bit_0": [KEY_0, KEY_KP_0],
 	"bit_1": [KEY_1, KEY_KP_1],
 	"restart": [KEY_R],
+	"map": [KEY_M, KEY_TAB],
 }
 
 
@@ -73,6 +82,19 @@ func register_monster(m: Node3D) -> void:
 
 
 # ---------------------------------------------------------------- 소음
+
+func pick_map() -> void:
+	if has_map:
+		return
+	has_map = true
+	map_picked.emit()
+
+
+func enter_room(room_id: String, title: String, desc: String) -> void:
+	var first := not visited.has(room_id)
+	visited[room_id] = true
+	room_entered.emit(room_id, title, desc, first)
+
 
 func emit_noise(position: Vector3, loudness: float) -> void:
 	noise_emitted.emit(position, clampf(loudness, 0.0, 1.0))
@@ -129,6 +151,8 @@ func restart() -> void:
 	in_minigame = false
 	is_dead = false
 	has_won = false
+	has_map = false
+	visited.clear()
 	player = null
 	monster = null
 	get_tree().reload_current_scene()

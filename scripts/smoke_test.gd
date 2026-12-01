@@ -75,6 +75,21 @@ func _run() -> void:
 		await get_tree().create_timer(1.4).timeout
 		_check(sd.is_open and not sd.can_interact(), "E로 로비 문 열림")
 
+	# ---- 학습: 3층 약도 쪽지 → [M] 약도
+	var hud := get_tree().root.find_child("HUD", true, false)
+	var notes := get_tree().get_nodes_in_group("map_note")
+	_check(notes.size() == 1 and notes[0].can_interact(), "계단실에 3층 약도 쪽지")
+	if notes.size() == 1:
+		notes[0].interact(player)
+		await _frames(2)
+	_check(GameManager.has_map, "쪽지를 주우면 약도 획득")
+	hud.toggle_map()
+	await _frames(2)
+	_check(hud.map.visible and hud.map.room_at(hud.map._to_px(Vector2(40.6, -5.0))) == "ML303", "[M] 약도가 열리고 실제 방 위치를 그림 (ML303)")
+	hud.toggle_map()
+	await _frames(1)
+	_check(not hud.map.visible, "[M] 약도 닫힘")
+
 	# ---- 노드 3개 순서대로 정제
 	for t in terminals:
 		var idx: int = t.node_index
@@ -113,6 +128,11 @@ func _run() -> void:
 			_check(d.is_open == should_open, "노드 %d 이후 문(필요 %d) 열림=%s" % [idx, d.required_nodes, should_open])
 		if idx == 1:
 			_check(monster.state != monster.State.DORMANT and monster.visible, "노드 1 이후 괴물 활성화")
+
+	# ---- 학습: 방 도감 (노드가 있는 방에 들어갔으니 기록돼 있어야 한다)
+	_check(GameManager.room_total >= 19, "방 도감 대상 %d개" % GameManager.room_total)
+	_check(GameManager.visited.has("ML303") and GameManager.visited.has("ML314") and GameManager.visited.has("ML315"),
+		"들어간 방이 방 도감에 기록 (%s)" % [GameManager.visited.keys()])
 
 	# ---- 방 문: 열기·닫기 / 잠긴 문 / 괴물이 밀어 열기
 	var room_doors := get_tree().get_nodes_in_group("room_doors")
@@ -200,3 +220,14 @@ func _run() -> void:
 	player.global_position = Level.EXIT_POS
 	await _frames(3)
 	_check(GameManager.has_won, "탈출 트리거 → 승리")
+
+	# ---- 학습: 탈출 후 약도 퀴즈 → 결과 화면의 대피 안내
+	await _frames(3)
+	var hud2 := get_tree().root.find_child("HUD", true, false)
+	var quiz = hud2.quiz
+	_check(quiz.visible and quiz.current_answer() != "", "탈출 후 약도 퀴즈 시작")
+	for k in 3:
+		quiz.answer(quiz.current_answer())
+		await get_tree().create_timer(quiz.FEEDBACK_TIME + 0.2).timeout
+	_check(quiz.score == 3 and not quiz.visible, "퀴즈 3문제 정답 처리 (점수 %d)" % quiz.score)
+	_check(hud2._center.visible and hud2._center.text.find("비상계단") != -1, "결과 화면에 점수·방 도감·대피 안내")

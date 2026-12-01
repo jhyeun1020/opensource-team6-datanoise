@@ -33,7 +33,7 @@ godot --path . res://scenes/smoke_test.tscn
 ```
 
 창이 잠깐 떴다가 닫히고 콘솔에 항목별 `[OK]` / `[FAIL]` 이 찍힌다. 종료 코드 0이면 통과.
-검사 항목: 계단실 시작 → 로비 문 열기 → 방 문 여닫기·잠긴 문·괴물이 문 밀어 열기 → 터미널 3개 정제(오답 처리 포함) → 문 3개 순서대로 개방 → 괴물 활성화 → 괴물이 좁은 문을 지나 모든 구역으로 길찾기 가능 → 손전등 비추면 FROZEN → 끄면 CHASE로 이동 → 접촉 사망 → 체크포인트 리스폰 → 탈출 승리.
+검사 항목: 계단실 시작 → 로비 문 열기 → 약도 쪽지·[M] 약도 → 방 문 여닫기·잠긴 문·괴물이 문 밀어 열기 → 터미널 3개 정제(오답 처리 포함) → 문 3개 순서대로 개방 → 괴물 활성화 → 괴물이 좁은 문을 지나 모든 구역으로 길찾기 가능 → 손전등 비추면 FROZEN → 끄면 CHASE로 이동 → 접촉 사망 → 체크포인트 리스폰 → 탈출 승리 → 방 도감 기록 → 약도 퀴즈 3문제·결과 화면 대피 안내.
 (에디터에서는 `scenes/smoke_test.tscn` 을 열고 **F6** 으로 현재 씬 실행.)
 
 ## 조작
@@ -47,6 +47,7 @@ godot --path . res://scenes/smoke_test.tscn
 | E | 문 열기·닫기 / 터미널 정제 시작 |
 | 0 / 1 | 미니게임 입력 |
 | ESC | 미니게임 중단 / 마우스 해제 |
+| M / Tab | 3층 약도 열기·닫기 (계단실 쪽지를 주운 뒤) |
 | R | 탈출 후 다시 시작 |
 
 ## 게임 흐름 (기획안 6p를 미디어랩스관 3층 실제 구조에 맞춤)
@@ -59,6 +60,20 @@ godot --path . res://scenes/smoke_test.tscn
   3개 모두 정제 ─▶ 홀 옆 남쪽 비상계단 문(비상구) 열림 ─▶ 대피 동선대로 탈출
   (엘리베이터는 대피안내도 규칙대로 '화재 시 사용 금지')
 ```
+
+## 학습 기능 (기획 목적: 신입생이 학과 건물을 익히게 한다)
+
+| 기능 | 내용 |
+|---|---|
+| 3층 약도 쪽지 | 시작 계단실 로비 문 옆 받침대. E로 주우면 **M** 키로 실제 평면(대피안내도 기준) 약도를 펼친다. 현재 위치, 서버 노드, 비상구, 다른 학과 구역 표시 |
+| 방 안내 · 방 도감 | 방에 들어가면 "ML304 · PC실 — 컴퓨터 실습 수업이 열리는 강의실" 같은 안내가 뜨고, 들어가 본 방이 방 도감(왼쪽 위 n / 19)과 약도에 파랗게 쌓인다 |
+| 교수 연구실 문패 | 실제 문패처럼 교수님 성함 표시 (ML308 조정기, ML309 김재윤, ML310 우지영, ML312 김진형, ML311 공석) |
+| 엔딩 약도 퀴즈 | 탈출하면 약도 위에서 "서버실은 어디였을까요?" 같은 3문제를 클릭으로 맞힌다 (문제는 매번 무작위) |
+| 대피 안내 | 탈출은 엘리베이터가 아니라 비상계단. 결과 화면에 "불이 나면 엘리베이터 대신 비상계단으로" 안내 |
+
+| 약도 | 퀴즈 |
+|---|---|
+| ![](docs/screenshots/learn_map.png) | ![](docs/screenshots/learn_quiz.png) |
 
 학과 구역(ML301~ML316)만 플레이 공간이다. 사선 복도에서 ML316을 지나면 "다른 학과 구역" 표지와 잔해로 막혀 있다.
 
@@ -92,7 +107,9 @@ godot --path . res://scenes/smoke_test.tscn
 | `node_purified` | node_index, purified_count | C(터미널) | D(문 개방, 노이즈 감소), B(활성화), HUD |
 | `minigame_started` / `minigame_finished` | terminal, (success) | C | A(입력 잠금/해제) |
 | `player_died` / `player_respawned` | (checkpoint) | B → GameManager | A, B, C, HUD |
-| `game_won` | — | D(탈출 트리거) | 전체 |
+| `game_won` | — | D(탈출 트리거) | 전체 (HUD는 약도 퀴즈 시작) |
+| `map_picked` | — | D(약도 쪽지) | HUD |
+| `room_entered` | room_id, title, desc, first_time | D(방 감지 영역) | HUD(방 안내·방 도감) |
 
 호출 함수: `GameManager.emit_noise(pos, loudness)`, `GameManager.start_minigame(terminal)`, `GameManager.finish_minigame(terminal, ok)`, `GameManager.purify_node(i)`, `GameManager.kill_player()`, `GameManager.win()`.
 
