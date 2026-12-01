@@ -51,7 +51,7 @@ func _run() -> void:
 	_check(terminals.size() == GameManager.TOTAL_NODES, "터미널 %d개 배치" % GameManager.TOTAL_NODES)
 
 	var doors := get_tree().get_nodes_in_group("doors")
-	_check(doors.size() == 3, "문 3개 배치")
+	_check(doors.size() == 1 and doors[0].required_nodes == GameManager.TOTAL_NODES, "메인 게이트(탈출 엘리베이터) 배치")
 
 	_check(monster.state == monster.State.DORMANT, "시작 시 괴물 비활성(DORMANT)")
 	_check(player.flashlight_on, "시작 시 손전등 켜짐")
@@ -63,7 +63,7 @@ func _run() -> void:
 	if start_doors.size() == 1:
 		var sd = start_doors[0]
 		# 테스트 중 실제 마우스가 움직여도 결과가 같도록 시작 방향(+x)을 다시 맞춘다
-		player.rotation = Vector3(0, -PI / 2, 0)
+		player.rotation = Vector3(0, Level.START_YAW, 0)
 		player.head.rotation = Vector3.ZERO
 		# 레이캐스트 → 상호작용 대상 갱신은 물리 프레임 순서에 따라 한두 프레임 늦을 수 있다
 		for i in 10:
@@ -118,7 +118,7 @@ func _run() -> void:
 	var room_doors := get_tree().get_nodes_in_group("room_doors")
 	var open_doors := room_doors.filter(func(d): return not d.locked)
 	var locked_doors := room_doors.filter(func(d): return d.locked)
-	_check(open_doors.size() == 17 and locked_doors.size() == 0, "모든 방 문이 열림 (열리는 문 %d / 잠긴 문 %d)" % [open_doors.size(), locked_doors.size()])
+	_check(open_doors.size() == 23 and locked_doors.size() == 2, "방 문 배치 (열리는 문 %d / 잠긴 문 %d)" % [open_doors.size(), locked_doors.size()])
 	if open_doors.size() >= 2:
 		var rd = open_doors[0]
 		rd.interact(player)
@@ -142,7 +142,8 @@ func _run() -> void:
 
 	# ---- 문이 다 열린 뒤 괴물이 좁은 문을 지나 모든 구역으로 길을 찾는지 (실측 폭 2.5m 복도, 2m 문)
 	var nav_map: RID = monster.agent.get_navigation_map()
-	for goal in Level.NAV_TEST_POINTS:
+	var level := get_tree().root.find_child("Main", true, false)
+	for goal in level.nav_test_points():
 		var path := NavigationServer3D.map_get_path(nav_map, monster.spawn_position, goal, true)
 		var reached: bool = path.size() > 0 and Vector2(path[-1].x, path[-1].z).distance_to(Vector2(goal.x, goal.z)) < 0.6
 		_check(reached, "괴물 스폰 → (%.0f, %.0f) 길찾기 가능" % [goal.x, goal.z])
