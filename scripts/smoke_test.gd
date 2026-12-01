@@ -118,7 +118,7 @@ func _run() -> void:
 	var room_doors := get_tree().get_nodes_in_group("room_doors")
 	var open_doors := room_doors.filter(func(d): return not d.locked)
 	var locked_doors := room_doors.filter(func(d): return d.locked)
-	_check(open_doors.size() == 23 and locked_doors.size() == 2, "방 문 배치 (열리는 문 %d / 잠긴 문 %d)" % [open_doors.size(), locked_doors.size()])
+	_check(open_doors.size() == 23 and locked_doors.size() == 1, "방 문 배치 (열리는 문 %d / 잠긴 문 %d)" % [open_doors.size(), locked_doors.size()])
 	if open_doors.size() >= 2:
 		var rd = open_doors[0]
 		rd.interact(player)

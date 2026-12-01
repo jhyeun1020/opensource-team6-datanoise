@@ -15,7 +15,8 @@ extends Node3D
 ## 게임 흐름 (기획안 6p를 실제 층에 맞춤, 정제 순서는 자유):
 ##   북쪽 계단실에서 시작 → E로 로비 문을 열고 3층으로 들어간다
 ##   서버 노드 3개: ML303 서버실 / ML314 강의실 / ML315 학회실. 첫 정제 후 괴물이 깨어난다.
-##   3개를 모두 정제하면 홀 옆 남쪽 엘리베이터(메인 게이트)가 열린다 → 탈출
+##   3개를 모두 정제하면 홀 옆 남쪽 비상계단 문(비상구, 메인 게이트)이 열린다 → 대피 동선대로 탈출
+##   (엘리베이터는 '화재 시 사용 금지' — 대피안내도 규칙을 그대로 따른다)
 ##
 ## @tool 이라 에디터에서 main.tscn 을 열면 맵이 그대로 보인다.
 ## 문은 Doors 아래에 두어 네비메시에서 제외한다.
@@ -76,9 +77,11 @@ const LOBBY_EV := {"x0": 14.5, "x1": 17.5, "z0": -5.6}
 # 남쪽 계단(잠김)과 탈출 엘리베이터
 const STAIR_S_X := Vector2(4.5, 7.4)
 const EV_S := {"x0": 2.1, "x1": 4.5, "z_eps": 3.6, "z_car": 5.9, "door": Vector2(6.5, 8.1)}
-const EPS_SPLIT := 4.75                     # EPS / TPS 창고 경계 (청소도구 보관, 들어갈 수 있음)
-const EPS_DOOR := [3.8, 4.55]
-const TPS_DOOR := [4.95, 5.7]
+# EPS·TPS 창고 (청소도구 보관, 들어갈 수 있음): 엘리베이터 북쪽에 나란히, 문은 북쪽(복도 쪽) 면
+const EPS_SPLIT := 3.3
+const EPS_DOOR := [2.3, 3.1]
+const TPS_DOOR := [3.5, 4.3]
+const STAIR_S_DOOR := [5.0, 6.0]          # 남쪽 비상계단 입구 (복도 남쪽 벽) = 탈출 비상구
 
 # 서쪽 홀·사선 날개 (대피안내도에서 잰 꼭짓점)
 const HALL_NW := Vector2(-2.28, -CW)        # 사선 복도 북동쪽 벽이 시작하는 곳
@@ -90,12 +93,12 @@ const ML315_DOOR_FROM_A := 1.0
 const ML328_DOOR_T := 3.3                   # 사선 복도 북동쪽 벽의 ML328(다른 학과) 문 위치
 const PILLAR := Vector2(0.24, 1.53)
 
-# 탈출 엘리베이터(메인 게이트)만 정제 3개를 요구한다. 방화셔터는 없앴다(정제 순서 자유, 탐색 중심).
+# 남쪽 비상계단 문(메인 게이트)만 정제 3개를 요구한다. 방화셔터는 없앴다(정제 순서 자유, 탐색 중심).
 
 # 스모크 테스트가 쓰는 좌표 (월드 좌표 = 실제 x MAP_SCALE)
 const START_POS := Vector3(23.0 * MAP_SCALE, 0.1, -6.0 * MAP_SCALE)   # 로비 문 정면
 const START_YAW := PI / 2                       # 서쪽(-x, 로비 문)을 본다
-const EXIT_POS := Vector3(3.3 * MAP_SCALE, 0.1, 7.3 * MAP_SCALE)
+const EXIT_POS := Vector3(5.9 * MAP_SCALE, 0.1, 4.2 * MAP_SCALE)    # 남쪽 비상계단 안
 const MONSTER_SPAWN := Vector3(9.0 * MAP_SCALE, 0.1, 0.0)
 const FREEZE_TEST_POS := Vector3(35.0 * MAP_SCALE, 0.1, 0.0)  # 동쪽 복도, 장애물 없음, +x를 보고 선다
 
@@ -246,8 +249,8 @@ func _build_floors() -> void:
 		Vector2(EV_S.x0, SOUTH_OUT), Vector2(EV_S.x0, EV_S.z_eps), Vector2(EV_S.x1, EV_S.z_eps),
 		Vector2(EV_S.x1, CW), Vector2(0.0, CW)])
 	_floor_poly_r(hall)
-	# 탈출 엘리베이터 칸
-	_floor_rect_r(EV_S.x0, EV_S.x1, EV_S.z_car, SOUTH_OUT)
+	# 남쪽 비상계단 (탈출)
+	_floor_rect_r(STAIR_S_X.x, STAIR_S_X.y, CW, SOUTH_OUT)
 
 
 # ---------------------------------------------------------------- 벽
@@ -271,6 +274,7 @@ func _build_walls() -> void:
 	for r in SOUTH_ROOMS:
 		for dx in r[5]:
 			s_gaps.append([_door_x(r, dx) - gap, _door_x(r, dx) + gap])
+	s_gaps.append(STAIR_S_DOOR)
 	_wall_r(Vector2(STAIR_S_X.x, CW), Vector2(EAST_END, CW), s_gaps)
 	# 동쪽 끝 벽, 바깥 벽
 	_wall_r(Vector2(EAST_END, NORTH_OUT), Vector2(EAST_END, SOUTH_OUT))
@@ -285,10 +289,10 @@ func _build_walls() -> void:
 	# 남쪽 칸막이
 	for x in [STAIR_S_X.x, STAIR_S_X.y, 18.1, 29.0, 32.6, 36.4, 40.0, 43.6, 47.4]:
 		_wall_r(Vector2(x, CW), Vector2(x, SOUTH_OUT))
-	# 탈출 엘리베이터 · EPS/TPS 창고 덩어리 (홀 쪽 벽에 문 3개)
-	_wall_r(Vector2(EV_S.x0, EV_S.z_eps), Vector2(EV_S.x0, SOUTH_OUT), [[EV_S.door.x, EV_S.door.y], EPS_DOOR, TPS_DOOR])
-	_wall_r(Vector2(EV_S.x0, EPS_SPLIT), Vector2(EV_S.x1, EPS_SPLIT))
-	_wall_r(Vector2(EV_S.x0, EV_S.z_eps), Vector2(EV_S.x1, EV_S.z_eps))
+	# 남쪽 엘리베이터 · EPS/TPS 창고 덩어리: 창고 문 2개는 북쪽 면, 엘리베이터 문은 홀 쪽(서쪽) 면
+	_wall_r(Vector2(EV_S.x0, EV_S.z_eps), Vector2(EV_S.x0, SOUTH_OUT))
+	_wall_r(Vector2(EV_S.x0, EV_S.z_eps), Vector2(EV_S.x1, EV_S.z_eps), [EPS_DOOR, TPS_DOOR])
+	_wall_r(Vector2(EPS_SPLIT, EV_S.z_eps), Vector2(EPS_SPLIT, EV_S.z_car))
 	_wall_r(Vector2(EV_S.x0, EV_S.z_car), Vector2(EV_S.x1, EV_S.z_car))
 
 
@@ -369,16 +373,16 @@ func _build_lobby_and_stairs() -> void:
 	_box(_extras, Vector3(ev1.x + 0.03, 1.1, evz), Vector3(0.05, 2.2, 1.6), _metal_mat, false)
 	_sign("엘리베이터\n(점검 중)", Vector3(ev1.x + 0.06, 2.5, evz), PI / 2)
 	# VR 체험 코너 (영상: 주황 펜스로 반쯤 가린 공간, 안에 큰 체험용 의자와 컴퓨터 데스크, 들어갈 수 있음)
-	var fx0 := lx0 + 1.8
-	var fx1 := fx0 + 4.5
+	var fx0 := LOBBY_EV.x1 * MAP_SCALE + 0.6   # 엘리베이터 동쪽, 북쪽 창가
+	var fx1 := fx0 + 4.0
 	var fz_back := lz1 + WALL_T * 0.5
-	var fz_front := lz1 + 3.9
+	var fz_front := lz1 + 3.6
 	var fence_h := 1.2
 	_box(nav_region, Vector3((fx0 + fx1) * 0.5, fence_h * 0.5, fz_front), Vector3(fx1 - fx0, fence_h, 0.06), _counter_mat)        # 앞 펜스
 	_box(nav_region, Vector3(fx0, fence_h * 0.5, (fz_back + fz_front) * 0.5), Vector3(0.06, fence_h, fz_front - fz_back), _counter_mat)  # 서쪽 펜스
 	var open_z := fz_front - 1.7   # 동쪽 펜스는 앞쪽 1.7m 를 비워 입구로
 	_box(nav_region, Vector3(fx1, fence_h * 0.5, (fz_back + open_z) * 0.5), Vector3(0.06, fence_h, open_z - fz_back), _counter_mat)
-	var vr := Vector2(fx0 + 1.3, fz_back + 1.7)
+	var vr := Vector2(fx0 + 1.1, fz_back + 1.5)
 	_box(nav_region, Vector3(vr.x, 0.2, vr.y), Vector3(1.3, 0.4, 1.3), _rack_mat)                    # 체험 의자 받침
 	_box(nav_region, Vector3(vr.x, 0.65, vr.y), Vector3(0.75, 0.5, 0.75), _locker_mat)               # 좌석
 	_box(_extras, Vector3(vr.x, 1.2, vr.y - 0.33), Vector3(0.75, 0.9, 0.12), _locker_mat, false)     # 등받이
@@ -416,10 +420,14 @@ func _build_lobby_and_stairs() -> void:
 	doors_root.add_child(door)
 	_sign("로비 ←", Vector3(sx0 + WALL_T * 0.5 + 0.03, 2.55, START_DOOR_Z.x * MAP_SCALE + 0.8), PI / 2)
 
-	# 로비 앞 남쪽 복도 벽의 사물함 (영상: ML313 앞 복도)
-	for i in 10:
-		var lx := (19.6 + i * 0.8) * MAP_SCALE
-		_box(nav_region, Vector3(lx, 0.9, CW * MAP_SCALE - WALL_T * 0.5 - 0.25), Vector3(0.8 * MAP_SCALE - 0.04, 1.8, 0.45), _locker_mat)
+	# 로비 남서쪽 모서리 기둥 (영상)
+	_box(nav_region, Vector3(lx0 + 0.3, WALL_H * 0.5, lz0 - 0.3), Vector3(0.6, WALL_H, 0.6), _wall_mat)
+	# 로비 맞은편 남쪽 복도 벽의 사물함 (영상: ML314·ML313 앞, 두 강의실 문 사이는 비움)
+	for run in [[9.0, 16.6], [19.6, 27.6]]:
+		var lx: float = run[0]
+		while lx + 0.8 <= run[1] + 0.01:
+			_box(nav_region, Vector3((lx + 0.4) * MAP_SCALE, 0.9, CW * MAP_SCALE - WALL_T * 0.5 - 0.25), Vector3(0.8 * MAP_SCALE - 0.04, 1.8, 0.45), _locker_mat)
+			lx += 0.8
 
 
 # ---------------------------------------------------------------- 서쪽 홀 · 사선 날개
@@ -496,25 +504,27 @@ func _build_hall_and_wing() -> void:
 	_light(Vector3(t.x, WALL_H - 0.3, t.y), Color(0.35, 0.45, 0.7), 0.5, 9.0)
 
 	# EPS·TPS 창고: 좁은 문(괴물은 못 들어옴) → 숨는 곳
-	for spec in [["EPS", EV_S.z_eps, EPS_SPLIT, EPS_DOOR], ["TPS", EPS_SPLIT, EV_S.z_car, TPS_DOOR]]:
-		_floor_rect_r(EV_S.x0, EV_S.x1, spec[1], spec[2])
-		var dz0: float = spec[3][0] * MAP_SCALE
-		var dz1: float = spec[3][1] * MAP_SCALE
-		var hx := EV_S.x0 * MAP_SCALE
-		_room_door(Vector2(hx, dz0 + 0.02), Vector2(0, 1), dz1 - dz0 - 0.05, Vector2(1, 0), false)
-		_sign(spec[0] + "\n(청소도구)", Vector3(hx - WALL_T * 0.5 - 0.02, 2.6, (dz0 + dz1) * 0.5), -PI / 2)
-		var cz: float = (spec[1] + spec[2]) * 0.5 * MAP_SCALE
-		var cx1 := EV_S.x1 * MAP_SCALE - WALL_T * 0.5
-		_box(nav_region, Vector3(cx1 - 0.25, 0.9, cz), Vector3(0.4, 1.8, 1.2), _shelf_mat)        # 선반
-		_box(_extras, Vector3(cx1 - 1.0, 0.2, cz + 0.4), Vector3(0.35, 0.4, 0.35), _counter_mat, false)  # 양동이
-		_box(_extras, Vector3(cx1 - 0.8, 0.7, cz - 0.4), Vector3(0.04, 1.4, 0.04), _white_mat, false)    # 대걸레
+	for spec in [["EPS", EV_S.x0, EPS_SPLIT, EPS_DOOR], ["TPS", EPS_SPLIT, EV_S.x1, TPS_DOOR]]:
+		_floor_rect_r(spec[1], spec[2], EV_S.z_eps, EV_S.z_car)
+		var dx0: float = spec[3][0] * MAP_SCALE
+		var dx1: float = spec[3][1] * MAP_SCALE
+		var hz := EV_S.z_eps * MAP_SCALE
+		_room_door(Vector2(dx0 + 0.02, hz), Vector2(1, 0), dx1 - dx0 - 0.05, Vector2(0, 1), false)
+		_sign(spec[0] + "\n(청소도구)", Vector3((dx0 + dx1) * 0.5, 2.6, hz - WALL_T * 0.5 - 0.02), PI)
+		var cx: float = (spec[1] + spec[2]) * 0.5 * MAP_SCALE
+		var cz1 := EV_S.z_car * MAP_SCALE - WALL_T * 0.5
+		_box(nav_region, Vector3(cx, 0.9, cz1 - 0.25), Vector3(1.2, 1.8, 0.4), _shelf_mat)          # 선반
+		_box(_extras, Vector3(cx + 0.4, 0.2, cz1 - 1.0), Vector3(0.35, 0.4, 0.35), _counter_mat, false)  # 양동이
+		_box(_extras, Vector3(cx - 0.4, 0.7, cz1 - 0.8), Vector3(0.04, 1.4, 0.04), _white_mat, false)    # 대걸레
 
 	# 홀: 기둥, 남쪽 계단(잠김), 정수기·책장 (영상)
 	var pl := _wv(PILLAR)
 	_box(nav_region, Vector3(pl.x, WALL_H * 0.5, pl.y), Vector3(0.8, WALL_H, 0.8), _wall_mat)
-	var sdoor := _w((STAIR_S_X.x + STAIR_S_X.y) * 0.5, CW)
-	_room_door(sdoor - Vector2(0.5, 0) - Vector2(0, WALL_T * 0.5 + 0.04), Vector2(1, 0), 1.0, Vector2(0, 1), true)
-	_sign("비상계단", Vector3(sdoor.x, 2.6, sdoor.y - WALL_T * 0.5 - 0.02), PI)
+	# 남쪽 엘리베이터: 화재 시 사용 금지 (홀 쪽 면에 닫힌 문)
+	var evz := (EV_S.z_car + SOUTH_OUT) * 0.5 * MAP_SCALE
+	var evx := EV_S.x0 * MAP_SCALE - WALL_T * 0.5 - 0.03
+	_box(_extras, Vector3(evx, 1.1, evz), Vector3(0.05, 2.2, 1.6), _metal_mat, false)
+	_sign("엘리베이터\n화재 시 사용 금지", Vector3(evx - 0.02, 2.6, evz), -PI / 2)
 	var wc := _w(-0.6, SOUTH_OUT)
 	_box(nav_region, Vector3(wc.x + 0.5, 0.6, wc.y - WALL_T * 0.5 - 0.3), Vector3(0.4, 1.2, 0.4), _white_mat)  # 정수기
 	_box(nav_region, Vector3(wc.x + 2.0, 0.9, wc.y - WALL_T * 0.5 - 0.2), Vector3(1.6, 1.8, 0.35), _shelf_mat)
@@ -529,19 +539,35 @@ func _face_rot(normal: Vector2) -> float:
 
 # ---------------------------------------------------------------- 탈출 · 터미널 · 조명
 
+## 탈출: 남쪽 비상계단 문 (대피안내도의 비상구). 노드 3개를 정제하면 열린다.
 func _place_gate_and_exit() -> void:
 	var door := DoorScene.instantiate()
 	door.required_nodes = TOTAL_NODES
 	door.is_main_gate = true
-	var gz := (EV_S.door.x + EV_S.door.y) * 0.5 * MAP_SCALE
-	door.size = Vector3(0.3, WALL_H, (EV_S.door.y - EV_S.door.x) * MAP_SCALE + 0.1)
+	var gx: float = (STAIR_S_DOOR[0] + STAIR_S_DOOR[1]) * 0.5 * MAP_SCALE
+	var gz := CW * MAP_SCALE
+	door.size = Vector3(0.3, WALL_H, (STAIR_S_DOOR[1] - STAIR_S_DOOR[0]) * MAP_SCALE + 0.1)
 	doors_root.add_child(door)
-	door.position = Vector3(EV_S.x0 * MAP_SCALE, 0, gz)
-	_sign("엘리베이터\n(노드 3개 정제 시 작동)", Vector3(EV_S.x0 * MAP_SCALE - WALL_T * 0.5 - 0.03, 2.6, gz), -PI / 2)
+	door.position = Vector3(gx, 0, gz)
+	door.rotation.y = PI / 2   # 문짝 폭이 복도 방향(x)을 따르게
+	var face := gz - WALL_T * 0.5 - 0.03
+	var exit_mat := _mat(Color(0.05, 0.4, 0.15), 0.5)
+	exit_mat.emission_enabled = true
+	exit_mat.emission = Color(0.1, 0.9, 0.3)
+	exit_mat.emission_energy_multiplier = 1.5
+	_box(_extras, Vector3(gx, 2.72, face - 0.03), Vector3(0.9, 0.3, 0.05), exit_mat, false)   # 초록 비상구 등
+	_sign("비상구\n(노드 3개 정제 시 열림)", Vector3(gx, 2.35, face - 0.06), PI)
+	# 계단실 안: 아래층으로 내려가는 계단 (장식)
+	var sx0 := STAIR_S_X.x * MAP_SCALE
+	var sx1 := STAIR_S_X.y * MAP_SCALE
+	for i in 6:
+		var h := 0.18 * (i + 1)
+		_box(nav_region, Vector3((sx0 + sx1) * 0.5 + 0.7, h * 0.5, SOUTH_OUT * MAP_SCALE - 0.6 - i * 0.45), Vector3(sx1 - sx0 - 1.6, h, 0.45), _wall_mat)
+	_light(Vector3((sx0 + sx1) * 0.5, WALL_H - 0.3, EXIT_POS.z), Color(0.2, 0.9, 0.4), 0.6, 6.0)
 	var area := Area3D.new()
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(1.6, WALL_H, 1.6)
+	shape.size = Vector3(2.4, WALL_H, 1.6)
 	col.shape = shape
 	area.add_child(col)
 	_extras.add_child(area)
