@@ -56,6 +56,23 @@ func _run() -> void:
 	_check(monster.state == monster.State.DORMANT, "시작 시 괴물 비활성(DORMANT)")
 	_check(player.flashlight_on, "시작 시 손전등 켜짐")
 
+	# ---- 사운드: 파일 로드, 버스, 환경음, 위치 루프
+	_check(Sound.streams.size() == Sound.NAMES.size(), "효과음 %d / %d개 로드" % [Sound.streams.size(), Sound.NAMES.size()])
+	var loops_ok := true
+	for n in Sound.LOOPS:
+		loops_ok = loops_ok and Sound.streams.has(n) and Sound.streams[n].loop_mode == AudioStreamWAV.LOOP_FORWARD
+	_check(loops_ok, "환경음·괴물 소리 루프 설정")
+	_check(AudioServer.get_bus_index("SFX") != -1 and AudioServer.get_bus_index("Ambient") != -1 		and AudioServer.get_bus_index("UI") != -1, "오디오 버스 SFX / Ambient / UI")
+	_check(Sound.hum.playing and Sound.noise_layer.playing, "환경음(건물 험 + 데이터 노이즈) 재생 중")
+	var hums_ok := true
+	for t in terminals:
+		var h = t.get_node_or_null("Loop_terminal_hum")
+		hums_ok = hums_ok and h != null and h.playing
+	_check(hums_ok, "정제 전 터미널마다 웅웅 소리")
+	var server_hum := get_tree().root.find_child("ServerRoomHum", true, false)
+	_check(server_hum != null and server_hum.get_child(0).playing, "ML303 서버실 팬 소리")
+	_check(monster._static != null and not monster._static.playing, "비활성 괴물은 소리 없음")
+
 	# ---- 계단실에서 시작 → 로비 문 열기
 	_check(player.global_position.distance_to(Level.START_POS) < 0.5, "계단실 시작 위치")
 	var start_doors := get_tree().get_nodes_in_group("start_door")
@@ -128,6 +145,11 @@ func _run() -> void:
 			_check(d.is_open == should_open, "노드 %d 이후 문(필요 %d) 열림=%s" % [idx, d.required_nodes, should_open])
 		if idx == 1:
 			_check(monster.state != monster.State.DORMANT and monster.visible, "노드 1 이후 괴물 활성화")
+			_check(monster._static.playing, "괴물 활성화 후 지지직 소리")
+	var hums_off := true
+	for t in terminals:
+		hums_off = hums_off and not t.get_node("Loop_terminal_hum").playing
+	_check(hums_off, "정제한 터미널은 웅웅 소리 멈춤")
 
 	# ---- 학습: 방 도감 (노드가 있는 방에 들어갔으니 기록돼 있어야 한다)
 	_check(GameManager.room_total >= 19, "방 도감 대상 %d개" % GameManager.room_total)
@@ -204,6 +226,7 @@ func _run() -> void:
 	_lines.append("[INFO] CHASE 20프레임 이동량: %.2f m (시작 %s → %s)" % [
 		monster.global_position.distance_to(chase_start), chase_start, monster.global_position])
 	_check(monster.global_position.distance_to(chase_start) > 0.3, "CHASE 중 플레이어 쪽으로 이동")
+	_check(Sound.threat() >= 0.55, "추격 중 심장 박동 (위협도 %.2f)" % Sound.threat())
 
 	# ---- 접촉 사망 → 리스폰
 	var checkpoint: Vector3 = GameManager.checkpoint_position
@@ -215,6 +238,10 @@ func _run() -> void:
 	_check(player.global_position.distance_to(checkpoint) < 0.5, "체크포인트 위치에서 리스폰")
 	_check(monster.global_position.distance_to(monster.spawn_position) < 0.5, "괴물 스폰 위치로 복귀")
 	_check(GameManager.purified_count == GameManager.TOTAL_NODES, "리스폰 후 정제 진행도 유지")
+
+	_check(Sound.noise_layer.volume_db < Sound.NOISE_MAX_DB - 10.0, "정제할수록 데이터 노이즈 소리 감소 (%.1f dB)" % Sound.noise_layer.volume_db)
+	_check(monster._static.playing and monster._static.get_playback_position() < monster._static.stream.get_length(),
+		"괴물 소리가 끊기지 않고 반복 (루프)")
 
 	# ---- 탈출
 	player.global_position = Level.EXIT_POS

@@ -52,4 +52,4 @@ func interact(_player: Node) -> void:
 	var tween := create_tween()
 	tween.tween_property(self, "rotation:y", rotation.y + deg_to_rad(open_angle_deg), open_duration) \
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	# TODO(사운드): 문 여는 소리 (끼익)
+	Sound.play_at("door_creak", global_transform * Vector3(0.0, 1.2, size.z * 0.5), -3.0, 1.0)  # 끼익

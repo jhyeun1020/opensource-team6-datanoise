@@ -59,9 +59,11 @@ func _unhandled_input(event: InputEvent) -> void:
 func toggle_map() -> void:
 	if map.visible:
 		map.visible = false
+		Sound.play("paper", -6.0)
 		return
 	if GameManager.has_map and not GameManager.in_minigame and not GameManager.is_dead and not GameManager.has_won:
 		map.open()
+		Sound.play("paper_unfold", -2.0)
 
 
 func _process(delta: float) -> void:

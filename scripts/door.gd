@@ -41,4 +41,8 @@ func open() -> void:
 	var tween := create_tween()
 	tween.tween_property(self, "position:y", position.y + size.y, open_duration) \
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	# TODO(사운드/연출): 문 개방음. 메인 게이트는 기획안 6p "강렬한 노이즈와 함께" 연출
+	# 기획안 6p: 메인 게이트는 "강렬한 노이즈와 함께" 열린다. 어디에 있든 들리게 화면 소리로 낸다.
+	if is_main_gate:
+		Sound.play("gate_open", -1.0, 1.0)
+	else:
+		Sound.play_at("gate_open", global_position + Vector3.UP * 1.5, -2.0, 1.0, 6.0, 60.0)

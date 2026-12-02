@@ -134,7 +134,7 @@ func _set_flashlight(on: bool) -> void:
 	flashlight_on = on
 	flashlight.visible = on
 	flashlight_toggled.emit(on)
-	# TODO(사운드): 손전등 클릭음 AudioStreamPlayer 재생
+	Sound.play("flash_click", -6.0, 1.1 if on else 0.9, "SFX")
 
 
 ## 괴물 쪽에서 호출: 지금 손전등 빛이 target 지점에 닿고 있는가?
@@ -170,7 +170,7 @@ func _update_footsteps(delta: float, sprinting: bool) -> void:
 	if _step_accum >= footstep_distance:
 		_step_accum = 0.0
 		GameManager.emit_noise(global_position, 0.45 if sprinting else 0.2)
-		# TODO(사운드): 발소리 AudioStreamPlayer3D 재생
+		Sound.play_step(sprinting)
 
 
 # ---------------------------------------------------------------- 상호작용
