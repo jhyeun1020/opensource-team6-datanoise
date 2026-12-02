@@ -70,7 +70,7 @@ func interact(_player: Node) -> void:
 		return
 	if locked:
 		GameManager.emit_noise(global_position, 0.35)  # 덜컹
-		# TODO(사운드): 잠긴 문 손잡이 덜컹 소리
+		Sound.play_at("door_locked", _center(), -2.0)
 		return
 	_set_open(not is_open, 0.25)
 
@@ -82,7 +82,14 @@ func _set_open(open: bool, loudness: float) -> void:
 	_tween = create_tween()
 	_tween.tween_property(self, "rotation:y", _closed_rot + target, open_duration) \
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	# TODO(사운드): 문 여닫는 소리
+	if loudness >= 0.8:
+		Sound.play_at("door_slam", _center(), 2.0, -1.0, 5.0, 50.0)  # 괴물이 문을 쾅 밀어젖힘
+	else:
+		Sound.play_at("door_open" if open else "door_close", _center(), -4.0)
+
+
+func _center() -> Vector3:
+	return global_transform * Vector3(width * 0.5, 1.2, 0.0)
 
 
 var _closed_rot := 0.0
@@ -101,5 +108,4 @@ func _physics_process(_delta: float) -> void:
 	var center := global_transform * Vector3(width * 0.5, 0.0, 0.0)
 	var flat := Vector2(m.global_position.x - center.x, m.global_position.z - center.z)
 	if flat.length() < 1.3:
-		_set_open(true, 0.8)  # 괴물이 문을 밀어젖힌다
-		# TODO(사운드/연출): 문이 벽에 쾅 부딪히는 소리
+		_set_open(true, 0.8)  # 괴물이 문을 밀어젖힌다 (쾅)

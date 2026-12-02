@@ -176,6 +176,7 @@ func _process(delta: float) -> void:
 
 	if _time_left <= 0.0:
 		_status.text = "시간 초과 · 정제 실패"
+		Sound.play("error_buzz", -8.0, 0.8)
 		GameManager.emit_noise(_terminal.global_position, mistake_noise)
 		_resolve(false)
 
@@ -202,6 +203,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _on_bit(bit: int) -> void:
 	GameManager.emit_noise(_terminal.global_position, key_noise)
+	Sound.play("key_beep", -10.0, 0.89 if bit == 0 else 1.12)
 	match _terminal.mode:
 		Terminal.Mode.SEQUENCE:
 			if bit == _target[_input.size()]:
@@ -229,7 +231,7 @@ func _mistake() -> void:
 	_mistakes += 1
 	_status.text = "오답! 큰 소음 발생 (%d회)" % _mistakes
 	GameManager.emit_noise(_terminal.global_position, mistake_noise)
-	# TODO(사운드): 오류 비프 + 글리치
+	Sound.play("error_buzz", -8.0, 1.0)
 
 
 func _succeed() -> void:

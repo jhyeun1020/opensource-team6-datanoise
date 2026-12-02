@@ -77,6 +77,22 @@ godot --path . res://scenes/smoke_test.tscn
 
 학과 구역(ML301~ML316)만 플레이 공간이다. 사선 복도에서 ML316을 지나면 "다른 학과 구역" 표지와 잔해로 막혀 있다.
 
+## 사운드 (공포 분위기 + 플레이 단서)
+
+효과음·환경음 37개를 `tools/make_sfx.py`(Python + NumPy)로 **직접 합성**했다. 녹음 파일·외부 에셋이 없어 라이선스 문제가 없다. 전체 목록은 [`assets/sfx/README.md`](assets/sfx/README.md).
+
+| 소리 | 플레이에서 하는 일 |
+|---|---|
+| 괴물 몸의 지지직 · 무거운 발소리 (3D 위치 소리) | 보이지 않아도 괴물이 어느 쪽에서 오는지 들린다. 추격 중이면 더 크다 |
+| 심장 박동 | 괴물이 가까울수록, 추격 중일수록 빠르고 크게 |
+| 추격 비명 / 빛에 굳는 전기음 / 첫 등장음 | 괴물 상태가 바뀌었음을 소리로 알려 준다 |
+| 터미널 웅웅 · 서버실 팬 | 정제 전 터미널과 ML303 서버실을 소리로 찾아갈 수 있다 |
+| 데이터 노이즈 환경음 | 노드를 정제할수록 작아진다 (화면 노이즈와 같은 값) |
+| 문 여닫기 · 잠긴 문 덜컹 · 괴물이 문 쾅 | 문 소리는 괴물도 듣는다 (소음 규칙과 같음) |
+| 비상구 개방음 | 기획안 6p "강렬한 노이즈와 함께" 탈출문이 열림 |
+
+재생은 자동로드 `Sound`(`scripts/sound.gd`) 한 곳에서 한다. 버스: `SFX`(복도 울림 리버브) / `Ambient` / `UI`, Master 에 리미터.
+
 ## 기획안 미정 항목에 대해 뼈대가 임시로 정한 규칙
 
 기획안 9p의 세 질문에 대한 **제안**이다. 플레이테스트 후 숫자와 규칙을 바꿔도 된다. 모두 `@export` 변수라 에디터 Inspector에서 바로 조정 가능.
@@ -95,7 +111,7 @@ godot --path . res://scenes/smoke_test.tscn
 | **A 플레이어** | 이동, 손전등 배터리, 상호작용, 발소리 | `scripts/player.gd`, `scenes/player.tscn` |
 | **B 괴물 AI** | 상태기계, 소음 청취, 빛 반응, 길찾기, 괴물 모습 | `scripts/monster.gd`, `scripts/monster_model.gd`, `scenes/monster.tscn` |
 | **C 미니게임·UI** | 0/1 순서 입력, 패턴 대조, HUD | `scripts/minigame.gd`, `scripts/terminal.gd`, `scripts/hud.gd` |
-| **D 레벨·연출** | 3층 레벨, 문·셔터, 조명, 노이즈 셰이더, 사운드 | `scripts/level_builder.gd`, `scripts/door.gd`, `scripts/start_door.gd`, `scripts/room_door.gd`, `scripts/noise_overlay.gd`, `shaders/` |
+| **D 레벨·연출** | 3층 레벨, 문·셔터, 조명, 노이즈 셰이더, 사운드 | `scripts/level_builder.gd`, `scripts/door.gd`, `scripts/start_door.gd`, `scripts/room_door.gd`, `scripts/noise_overlay.gd`, `scripts/sound.gd`, `tools/make_sfx.py`, `shaders/` |
 
 **서로의 파일을 직접 고치지 않는다.** 파트 간 접점은 아래 이벤트만 쓴다.
 
@@ -184,6 +200,7 @@ DORMANT ──노드1 정제──▶ IDLE ──소음 들림──▶ INVESTIG
 | Godot Engine 4.7 | 게임 엔진 (렌더링, 물리, 네비게이션, UI, 셰이더) | MIT | https://godotengine.org |
 | GDScript | 게임 로직 스크립트 언어 (Godot 내장) | MIT | https://docs.godotengine.org |
 | FFmpeg | 현장 영상에서 장면 추출 (맵 제작 자료 분석) | LGPL/GPL | https://ffmpeg.org |
+| Python · NumPy | 효과음 37개 합성 (`tools/make_sfx.py`: FFT 필터, 비트크러시 등) | PSF / BSD-3-Clause | https://numpy.org |
 
 에셋을 추가하면 여기에 이름·출처·라이선스를 반드시 적는다. 후보: Kenney (CC0, kenney.nl), freesound (CC0 필터), Poly Haven (CC0).
 

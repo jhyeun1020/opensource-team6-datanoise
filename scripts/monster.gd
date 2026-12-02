@@ -38,6 +38,10 @@ var spawn_position: Vector3
 var _last_known := Vector3.ZERO
 var _since_seen := 999.0
 var _idle_timer := 0.0
+var _static: AudioStreamPlayer3D   # 몸에서 계속 나는 지지직 (가까워지면 들린다)
+var _step_accum := 0.0
+var _last_screech := -10000
+var _last_zap := -10000
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 const STATE_COLORS := {
@@ -55,6 +59,7 @@ func _ready() -> void:
 	GameManager.noise_emitted.connect(_on_noise)
 	GameManager.node_purified.connect(_on_node_purified)
 	GameManager.player_respawned.connect(func(_pos): reset())
+	_static = Sound.attach_loop(self, "monster_static", -10.0, 3.0, 30.0, 1.6)
 	_apply_state_visuals()
 
 
@@ -189,6 +194,21 @@ func _move(speed: float, delta: float) -> void:
 		velocity.z = dir.z * speed
 		look_at(global_position + dir, Vector3.UP)
 	move_and_slide()
+	_update_footsteps(delta)
+
+
+## 무거운 발소리. 추격 중엔 더 크게. 플레이어가 소리로 괴물 위치를 짐작할 수 있다.
+func _update_footsteps(delta: float) -> void:
+	_step_accum += Vector2(velocity.x, velocity.z).length() * delta
+	if _step_accum < 2.0:
+		return
+	_step_accum = 0.0
+	var loud := 1.0 if state == State.CHASE else -4.0
+	Sound.play_at("monster_step_%d" % (randi() % 2 + 1), global_position, loud, randf_range(0.88, 1.05), 4.0, 34.0)
+
+
+func is_chasing() -> bool:
+	return state == State.CHASE
 
 
 func _can_see(player: Node3D) -> bool:
@@ -212,10 +232,29 @@ func _can_see(player: Node3D) -> bool:
 func _change_state(new_state: State) -> void:
 	if state == new_state:
 		return
+	var old := state
 	state = new_state
 	_apply_state_visuals()
 	state_changed.emit(State.keys()[state])
-	# TODO(사운드): 상태별 사운드 (CHASE 진입 시 글리치 스크리치 등)
+	_play_state_sound(old)
+
+
+## 상태가 바뀔 때 소리. 손전등을 깜빡여도 비명이 연달아 나지 않게 쿨다운을 둔다.
+func _play_state_sound(old: State) -> void:
+	var now := Time.get_ticks_msec()
+	var head := global_position + Vector3.UP * 1.7
+	match state:
+		State.IDLE:
+			if old == State.DORMANT and GameManager.purified_count > 0:
+				Sound.play_at("monster_wake", head, 2.0, 1.0, 8.0, 80.0)  # 첫 등장: 건물 어디서든 들린다
+		State.CHASE:
+			if now - _last_screech > 4000:
+				_last_screech = now
+				Sound.play_at("monster_screech", head, -2.0, -1.0, 6.0, 60.0)
+		State.FROZEN:
+			if now - _last_zap > 1200:
+				_last_zap = now
+				Sound.play_at("monster_frozen", head, -2.0, -1.0, 4.0, 30.0)
 
 
 func _apply_state_visuals() -> void:
@@ -224,3 +263,12 @@ func _apply_state_visuals() -> void:
 	var c: Color = STATE_COLORS[state]
 	var glitch := {State.IDLE: 0.25, State.INVESTIGATE: 0.45, State.CHASE: 0.8, State.FROZEN: 1.0}.get(state, 0.2) as float
 	model.set_state_look(c, glitch, state == State.FROZEN, state == State.CHASE)
+	# 몸의 지지직 소리도 상태를 따른다 (추격·빛에 굳음일 때 크고 높게)
+	if _static:
+		if state == State.DORMANT:
+			_static.stop()
+		else:
+			_static.volume_db = {State.IDLE: -10.0, State.INVESTIGATE: -6.0, State.CHASE: 0.0, State.FROZEN: -3.0}.get(state, -10.0) as float
+			_static.pitch_scale = {State.CHASE: 1.15, State.FROZEN: 1.4}.get(state, 1.0) as float
+			if not _static.playing:
+				_static.play()

@@ -103,10 +103,12 @@ func answer(room_id: String) -> void:
 	map.highlight = {correct: Color(0.15, 0.6, 0.3)}
 	if room_id == correct:
 		score += 1
+		Sound.play("quiz_ok", -8.0, 1.0)
 		_feedback.text = "정답!"
 		_feedback.add_theme_color_override("font_color", Color(0.4, 1.0, 0.6))
 	else:
 		map.highlight[room_id] = Color(0.65, 0.15, 0.15)
+		Sound.play("quiz_no", -14.0, 1.0)
 		_feedback.text = "아쉬워요 — 초록색이 정답입니다"
 		_feedback.add_theme_color_override("font_color", Color(1.0, 0.5, 0.5))
 	await get_tree().create_timer(FEEDBACK_TIME).timeout

@@ -150,6 +150,7 @@ func _ready() -> void:
 		return
 	GameManager.level = self
 	GameManager.room_total = _map_rooms.size()
+	_place_ambient_sounds()
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	var nm := NavigationMesh.new()
@@ -189,6 +190,17 @@ func rebuild() -> void:
 	_place_lights()
 	_place_safety()
 	_place_map_note()
+
+
+## 위치 환경음 (게임 실행 중에만. 에디터에서는 소리를 내지 않는다)
+## ML303 서버실: 서버 랙 팬 소리. 복도에서도 유리벽 너머로 웅웅거린다.
+func _place_ambient_sounds() -> void:
+	var spot := Node3D.new()
+	spot.name = "ServerRoomHum"
+	_extras.add_child(spot)
+	var c := _w(25.4, -3.4)
+	spot.position = Vector3(c.x, 0.0, c.y)
+	Sound.attach_loop(spot, "server_hum", -4.0, 3.0, 22.0, 1.5)
 
 
 ## 스모크 테스트용: 괴물이 길을 찾아 들어갈 수 있어야 하는 점들

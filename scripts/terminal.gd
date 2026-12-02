@@ -18,6 +18,7 @@ var purified := false
 
 var _screen_mat: StandardMaterial3D
 var _flicker_t := 0.0
+var _hum: AudioStreamPlayer3D   # 정제 전 웅웅거림: 소리로 터미널을 찾아갈 수 있다
 
 
 func _ready() -> void:
@@ -27,6 +28,7 @@ func _ready() -> void:
 	screen.set_surface_override_material(0, _screen_mat)
 	_set_screen_color(Color(0.9, 0.2, 0.3))
 	GameManager.minigame_finished.connect(_on_minigame_finished)
+	_hum = Sound.attach_loop(self, "terminal_hum", -14.0, 2.0, 14.0)
 
 
 func can_interact() -> bool:
@@ -38,6 +40,7 @@ func interact(_player: Node) -> void:
 	if not can_interact():
 		return
 	GameManager.emit_noise(global_position, 0.6)  # 터미널 기동음: 괴물이 이쪽으로 조사하러 온다
+	Sound.play_at("term_boot", global_position + Vector3.UP * 1.2, -3.0, 1.0)
 	GameManager.start_minigame(self)
 
 
@@ -47,8 +50,9 @@ func _on_minigame_finished(terminal: Node, success: bool) -> void:
 	purified = true
 	_set_screen_color(Color(0.2, 0.9, 0.5))
 	label.text = title + "\nPURIFIED"
-	GameManager.purify_node(node_index)
-	# TODO(사운드/연출): 정제 완료 사운드, 화면 노이즈 걷히는 연출
+	GameManager.purify_node(node_index)  # 정제 완료음은 Sound 가 node_purified 를 듣고 낸다
+	if _hum:
+		_hum.stop()
 
 
 func _process(delta: float) -> void:
