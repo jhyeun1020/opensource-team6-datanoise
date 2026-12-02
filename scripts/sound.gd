@@ -29,6 +29,7 @@ const DISTANT := ["amb_knock", "amb_spark", "amb_creak"]
 const HUM_DB := -15.0
 const NOISE_MAX_DB := -9.0   # 정제 0개일 때 데이터 노이즈 층 크기
 const NOISE_MIN_DB := -40.0  # 3개 모두 정제
+const SHUTDOWN_WAIT := 0.2
 
 var streams := {}
 var hum: AudioStreamPlayer
@@ -39,10 +40,12 @@ var _event_t := 25.0
 var _last_step := -1
 var _ended := false
 var _fade: Tween
+var _closing := false
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	get_tree().auto_accept_quit = false   # 창 닫기는 아래 _notification 에서 소리를 정리한 뒤 처리
 	_setup_buses()
 	for n in NAMES:
 		var s := load(DIR + n + ".wav") as AudioStreamWAV
@@ -69,6 +72,24 @@ func _ready() -> void:
 func _on_room_entered(_id: String, _title: String, _desc: String, first_time: bool) -> void:
 	if first_time:
 		play("ui_chime", -6.0)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and not _closing:
+		await shutdown()
+		get_tree().quit()
+
+
+## 끄기 전 정리. 재생 중인 소리를 멈추고 오디오 스레드가 재생 객체를 놓아줄 시간을 준다.
+## (바로 끄면 루프 소리가 남아 "resources still in use at exit" 가 찍힌다)
+func shutdown() -> void:
+	_closing = true
+	set_process(false)
+	for type in ["AudioStreamPlayer", "AudioStreamPlayer3D"]:
+		for p in get_tree().root.find_children("*", type, true, false):
+			p.stop()
+	get_tree().paused = true   # 그 사이 괴물·플레이어가 새 소리를 내지 않게
+	await get_tree().create_timer(SHUTDOWN_WAIT).timeout
 
 
 func _setup_buses() -> void:
@@ -100,7 +121,7 @@ func _setup_buses() -> void:
 
 ## 위치 없는 소리. pitch 가 0 이하면 0.95~1.05 사이 무작위.
 func play(sound_name: String, volume_db := 0.0, pitch := -1.0, bus := "UI") -> AudioStreamPlayer:
-	if not streams.has(sound_name):
+	if _closing or not streams.has(sound_name):
 		return null
 	var p := AudioStreamPlayer.new()
 	p.stream = streams[sound_name]
@@ -117,7 +138,7 @@ func play(sound_name: String, volume_db := 0.0, pitch := -1.0, bus := "UI") -> A
 func play_at(sound_name: String, pos: Vector3, volume_db := 0.0, pitch := -1.0,
 		unit := 4.0, max_dist := 40.0) -> AudioStreamPlayer3D:
 	var scene := get_tree().current_scene
-	if not streams.has(sound_name) or scene == null:
+	if _closing or not streams.has(sound_name) or scene == null:
 		return null
 	var p := _make_3d(sound_name, volume_db, unit, max_dist)
 	p.pitch_scale = pitch if pitch > 0.0 else randf_range(0.95, 1.05)
@@ -131,7 +152,7 @@ func play_at(sound_name: String, pos: Vector3, volume_db := 0.0, pitch := -1.0,
 ## parent 에 붙어 계속 도는 3D 루프. 돌려받은 플레이어로 크기·멈춤을 조절한다.
 func attach_loop(parent: Node3D, sound_name: String, volume_db := 0.0,
 		unit := 3.0, max_dist := 25.0, height := 1.2) -> AudioStreamPlayer3D:
-	if not streams.has(sound_name):
+	if _closing or not streams.has(sound_name):
 		return null
 	var p := _make_3d(sound_name, volume_db, unit, max_dist)
 	p.name = "Loop_" + sound_name

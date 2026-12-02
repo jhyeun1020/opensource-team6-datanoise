@@ -18,6 +18,7 @@ func _ready() -> void:
 	print("SMOKE RESULT: ", "FAIL" if _failed else "PASS")
 	for l in _lines:
 		print("  ", l)
+	await Sound.shutdown()
 	get_tree().quit(1 if _failed else 0)
 
 
