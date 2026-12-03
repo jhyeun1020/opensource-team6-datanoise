@@ -9,7 +9,7 @@ extends CharacterBody3D
 ##
 ## 상태기계
 ##   DORMANT     비활성 (노드 1 정제 전)
-##   IDLE        스폰 주변을 어슬렁거림
+##   IDLE        3층 복도를 순찰 (level.patrol_points() 사이를 무작위로 오간다)
 ##   INVESTIGATE 들린 소음 위치로 이동
 ##   CHASE       플레이어 위치(마지막으로 본/들은)로 빠르게 이동
 ##   FROZEN      손전등 빛에 비춰져 정지. 빛이 꺼지면 CHASE로.
@@ -26,13 +26,12 @@ enum State { DORMANT, IDLE, INVESTIGATE, CHASE, FROZEN }
 @export var sight_fov_deg := 70.0        # 정면 기준 반각
 @export var lose_sight_time := 4.0
 @export var kill_distance := 1.2
-@export var idle_wander_radius := 6.0
+@export var respawn_min_distance := 25.0 # 리스폰 때 플레이어에게서 이만큼은 떨어진 순찰점에서 나온다
 @export var activate_after_nodes := 1    # 이 개수 이상 정제되면 활성화
 @export_group("마지막 구간 (노드 3개 정제 후)")
 @export var final_chase_speed := 5.0     # 플레이어 달리기 6.0 보다는 느리다
 @export var final_investigate_speed := 3.2
 @export var final_hearing_range := 42.0
-@export var final_wander_radius := 14.0
 
 @onready var agent: NavigationAgent3D = $NavigationAgent3D
 @onready var model: Node3D = $Model
@@ -43,12 +42,16 @@ var spawn_position: Vector3
 var _last_known := Vector3.ZERO
 var _since_seen := 999.0
 var _idle_timer := 0.0
+var _patrol_i := -1                 # 지금 향하는 순찰점
+var _stuck := 0.0                   # 가려는데 못 움직인 시간
 var enraged := false                # 노드 3개 정제 후: 더 빠르고 귀가 밝다
 var _static: AudioStreamPlayer3D   # 몸에서 계속 나는 지지직 (가까워지면 들린다)
 var _step_accum := 0.0
 var _last_screech := -10000
 var _last_zap := -10000
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
+
+const STUCK_TIME := 2.0             # 이만큼 막혀 있으면 포기하고 다른 곳으로
 
 const STATE_COLORS := {
 	State.DORMANT: Color(0.2, 0.2, 0.2),
@@ -61,6 +64,8 @@ const STATE_COLORS := {
 
 func _ready() -> void:
 	spawn_position = global_position
+	# 기본값 15도면 문틀에 거의 정면으로 닿았을 때 미끄러지지 못하고 그 자리에 영영 멈춘다
+	wall_min_slide_angle = 0.0
 	GameManager.register_monster(self)
 	GameManager.noise_emitted.connect(_on_noise)
 	GameManager.node_purified.connect(_on_node_purified)
@@ -70,6 +75,7 @@ func _ready() -> void:
 
 
 func reset() -> void:
+	spawn_position = _pick_respawn()
 	global_position = spawn_position
 	velocity = Vector3.ZERO
 	model.rotation.x = 0.0
@@ -77,6 +83,7 @@ func reset() -> void:
 	_last_known = spawn_position
 	agent.target_position = spawn_position  # 이전 추격 목표를 잊는다
 	_idle_timer = 2.0                        # 리스폰 직후 잠시 대기
+	_stuck = 0.0
 	if GameManager.purified_count >= activate_after_nodes:
 		_change_state(State.IDLE)
 	else:
@@ -102,7 +109,6 @@ func _enrage() -> void:
 	chase_speed = final_chase_speed
 	investigate_speed = final_investigate_speed
 	hearing_range = final_hearing_range
-	idle_wander_radius = final_wander_radius
 	Sound.play_at("monster_wake", global_position + Vector3.UP * 1.7, 4.0, 0.8, 10.0, 120.0)
 	if GameManager.player and (state == State.IDLE or state == State.INVESTIGATE):
 		_investigate(GameManager.player.global_position)
@@ -139,6 +145,38 @@ func _investigate(pos: Vector3) -> void:
 	_change_state(State.INVESTIGATE)
 
 
+# ---------------------------------------------------------------- 순찰
+
+func _patrol_points() -> Array[Vector3]:
+	if GameManager.level:
+		return GameManager.level.patrol_points()
+	return [spawn_position]
+
+
+## 다음 순찰점: 방금 있던 곳을 뺀 나머지 중 무작위. 한 길목에 눌러앉지 않게 한다.
+func _next_patrol() -> void:
+	var points := _patrol_points()
+	var i := randi() % points.size()
+	if i == _patrol_i:
+		i = (i + 1) % points.size()
+	_patrol_i = i
+	agent.target_position = points[i] + Vector3(randf_range(-2.0, 2.0), 0.0, randf_range(-1.0, 1.0))
+
+
+## 리스폰 자리: 플레이어가 다시 시작하는 곳에서 먼 순찰점. 길목에서 바로 또 잡히지 않게 한다.
+## 마지막 구간에서는 그중 가장 가까운 곳 (죽는 편이 탈출에 유리해지지 않게).
+func _pick_respawn() -> Vector3:
+	if GameManager.purified_count < activate_after_nodes:
+		return spawn_position
+	var from := GameManager.checkpoint_position
+	var points := _patrol_points()
+	points.sort_custom(func(a, b): return a.distance_to(from) < b.distance_to(from))
+	var far := points.filter(func(p): return p.distance_to(from) >= respawn_min_distance)
+	if far.is_empty():
+		return points[-1]
+	return far[0] if enraged else far.pick_random()
+
+
 # ---------------------------------------------------------------- 메인 루프
 
 func _physics_process(delta: float) -> void:
@@ -172,22 +210,23 @@ func _physics_process(delta: float) -> void:
 		State.CHASE:
 			agent.target_position = _last_known
 			speed = chase_speed
-			if _since_seen > lose_sight_time and _arrived():
+			if _since_seen > lose_sight_time and (_arrived() or _stuck > STUCK_TIME):
 				_change_state(State.IDLE)
 		State.INVESTIGATE:
 			speed = investigate_speed
-			if _arrived():
+			if _arrived() or _stuck > STUCK_TIME:
 				_change_state(State.IDLE)
 		State.IDLE:
 			speed = investigate_speed * 0.7
 			_idle_timer -= delta
-			if _arrived() and _idle_timer <= 0.0:
+			if (_arrived() and _idle_timer <= 0.0) or _stuck > STUCK_TIME:
 				_idle_timer = randf_range(2.0, 4.0)
-				agent.target_position = spawn_position + Vector3(
-					randf_range(-idle_wander_radius, idle_wander_radius), 0.0,
-					randf_range(-idle_wander_radius, idle_wander_radius))
+				_stuck = 0.0
+				_next_patrol()
 
 	_move(speed, delta)
+	var blocked := speed > 0.0 and not _arrived() and get_real_velocity().length() < 0.1
+	_stuck = _stuck + delta if blocked else 0.0
 
 	# 4) 접촉 = 즉사
 	if state != State.FROZEN and global_position.distance_to(player.global_position) < kill_distance:
@@ -245,6 +284,21 @@ func is_chasing() -> bool:
 	return state == State.CHASE
 
 
+## 문을 밀어젖힐지. 순찰 중에는 앞을 지나치기만 하는 문은 두고, 길이 그 문(a~b)을 지날 때만 연다.
+## 추격·조사 중에는 가까운 문을 모두 밀어젖힌다.
+func wants_door(a: Vector3, b: Vector3) -> bool:
+	if state != State.IDLE:
+		return true
+	var path := agent.get_current_navigation_path()
+	var prev := Vector2(global_position.x, global_position.z)
+	for i in range(agent.get_current_navigation_path_index(), path.size()):
+		var next := Vector2(path[i].x, path[i].z)
+		if Geometry2D.segment_intersects_segment(prev, next, Vector2(a.x, a.z), Vector2(b.x, b.z)) != null:
+			return true
+		prev = next
+	return false
+
+
 func _can_see(player: Node3D) -> bool:
 	var eye := global_position + Vector3.UP * 1.6
 	var target: Vector3 = player.eye_position()
@@ -268,6 +322,7 @@ func _change_state(new_state: State) -> void:
 		return
 	var old := state
 	state = new_state
+	_stuck = 0.0
 	_apply_state_visuals()
 	state_changed.emit(State.keys()[state])
 	_play_state_sound(old)

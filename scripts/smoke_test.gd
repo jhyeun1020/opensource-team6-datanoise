@@ -192,9 +192,25 @@ func _run() -> void:
 			_check(not ld.is_open, "잠긴 문은 열리지 않음")
 		var bash = open_doors[1]
 		var back: Vector3 = monster.global_position
-		monster.global_position = bash.global_transform * Vector3(bash.width * 0.5, 0.1, 0.6)
+		var outside: Vector3 = bash.global_transform * Vector3(bash.width * 0.5, 0.1, 0.6)
+		if absf(outside.z) > absf(bash.global_position.z):   # 문의 앞뒤는 문마다 달라서 복도 쪽을 고른다
+			outside = bash.global_transform * Vector3(bash.width * 0.5, 0.1, -0.6)
+		var inside: Vector3 = bash.global_position * 2.0 - outside
+		monster.global_position = outside
+		monster._change_state(monster.State.IDLE)
+		monster._idle_timer = 99.0
+		monster.agent.target_position = outside + Vector3(6.0, 0.0, 0.0)
 		await _frames(3)
-		_check(bash.is_open, "괴물이 닫힌 문 앞에 오면 문이 열림")
+		_check(not bash.is_open, "순찰하며 지나치는 문은 열지 않음")
+		monster.global_position = outside
+		monster.agent.target_position = Vector3(outside.x, 0.1, inside.z + signf(inside.z) * 1.5)
+		await _frames(3)
+		_check(bash.is_open, "순찰 길이 문을 지나면 연다")
+		bash._set_open(false, 0.0)
+		monster.global_position = outside
+		monster._investigate(outside + Vector3(6.0, 0.0, 0.0))
+		await _frames(3)
+		_check(bash.is_open, "소리를 조사하는 괴물은 닫힌 문을 밀어젖힘")
 		monster.global_position = back
 		await _frames(2)
 
@@ -270,7 +286,10 @@ func _run() -> void:
 	_check(not GameManager.is_dead, "리스폰 완료")
 	_check(player.head.rotation == Vector3.ZERO and monster.model.rotation.x == 0.0 and not hud._center.visible, "리스폰 후 시선·괴물 자세 복구")
 	_check(player.global_position.distance_to(checkpoint) < 0.5, "체크포인트 위치에서 리스폰")
-	_check(monster.global_position.distance_to(monster.spawn_position) < 0.5, "괴물 스폰 위치로 복귀")
+	_check(monster.global_position.distance_to(monster.spawn_position) < 0.5
+		and monster.global_position.distance_to(checkpoint) >= monster.respawn_min_distance - 0.5,
+		"괴물은 리스폰 자리에서 먼 순찰점에서 다시 나옴 (%.0f m)" % monster.global_position.distance_to(checkpoint))
+	await _check_patrol(checkpoint)
 	_check(GameManager.purified_count == GameManager.TOTAL_NODES, "리스폰 후 정제 진행도 유지")
 
 	_check(Sound.noise_layer.volume_db < Sound.NOISE_MAX_DB - 10.0, "정제할수록 데이터 노이즈 소리 감소 (%.1f dB)" % Sound.noise_layer.volume_db)
@@ -294,6 +313,40 @@ func _run() -> void:
 		await get_tree().create_timer(quiz.FEEDBACK_TIME + 0.2).timeout
 	_check(quiz.score == 3 and not quiz.visible, "퀴즈 3문제 정답 처리 (점수 %d)" % quiz.score)
 	_check(hud2._center.visible and hud2._center.text.find("비상계단") != -1, "결과 화면에 점수·방 도감·대피 안내")
+
+
+## 순찰: 문틀에 걸려 멈추지 않고 길목을 벗어나는지, 리스폰 자리가 늘 먼지
+func _check_patrol(checkpoint: Vector3) -> void:
+	var monster := GameManager.monster
+	var player := GameManager.player
+	var nav_map: RID = monster.agent.get_navigation_map()
+	var points: Array[Vector3] = GameManager.level.patrol_points()
+	for p in points:
+		var near := NavigationServer3D.map_get_closest_point(nav_map, p)
+		_check(Vector2(near.x - p.x, near.z - p.z).length() < 0.3, "순찰점 (%.0f, %.0f) 이 걸을 수 있는 곳" % [p.x, p.z])
+	var worst := INF
+	for t in get_tree().get_nodes_in_group("terminals"):
+		GameManager.checkpoint_position = t.global_position
+		for angry in [false, true]:
+			monster.enraged = angry
+			for k in 8:
+				worst = minf(worst, monster._pick_respawn().distance_to(t.global_position))
+	GameManager.checkpoint_position = checkpoint
+	_check(worst >= monster.respawn_min_distance, "어느 노드에서 다시 시작해도 괴물은 %.0f m 이상 떨어짐" % worst)
+
+	# 예전에 멈추던 자리: ML314 서쪽 문틀에 거의 정면으로 부딪히는 길
+	var keep: Vector3 = player.global_position
+	player.global_position = Level.START_POS
+	monster._change_state(monster.State.IDLE)
+	monster._idle_timer = 99.0
+	monster.global_position = Vector3(13.643, 0.05, 1.817)
+	await _frames(2)
+	monster.agent.target_position = Vector3(9.386, 0.1, 1.05)
+	await get_tree().create_timer(1.0).timeout
+	_check(monster._stuck < 0.5, "문틀에 닿아도 계속 움직임 (막힌 시간 %.1f초)" % monster._stuck)
+	await get_tree().create_timer(2.0).timeout
+	_check(monster.global_position.x < 12.5, "문틀에 걸려도 미끄러져 빠져나옴 (x %.1f)" % monster.global_position.x)
+	player.global_position = keep
 
 
 func _check_hiding(doors: Array) -> void:

@@ -122,6 +122,11 @@ const START_POS := Vector3(23.0 * MAP_SCALE, 0.1, -6.0 * MAP_SCALE)   # 로비 �
 const START_YAW := PI / 2                       # 서쪽(-x, 로비 문)을 본다
 const EXIT_POS := Vector3(5.9 * MAP_SCALE, 0.1, 4.2 * MAP_SCALE)    # 남쪽 비상계단 안
 const MONSTER_SPAWN := Vector3(9.0 * MAP_SCALE, 0.1, 0.0)
+# 괴물 순찰점 (복도·로비): 서쪽 홀, ML314 앞, 로비, PC실 앞, 동쪽 끝
+const PATROL: Array[Vector3] = [
+	Vector3(-1.0, 0.0, 0.0), Vector3(9.0, 0.0, 0.0), Vector3(18.0, 0.0, -2.0),
+	Vector3(32.0, 0.0, 0.0), Vector3(47.0, 0.0, 0.0),
+]
 const FREEZE_TEST_POS := Vector3(35.0 * MAP_SCALE, 0.1, 0.0)  # 동쪽 복도, 장애물 없음, +x를 보고 선다
 
 @onready var nav_region: NavigationRegion3D = $NavRegion
@@ -177,6 +182,14 @@ func _ready() -> void:
 	nm.agent_max_climb = 0.25
 	nav_region.navigation_mesh = nm
 	nav_region.bake_navigation_mesh()
+
+
+## 괴물이 오가는 순찰점 (월드 좌표)
+func patrol_points() -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for p in PATROL:
+		out.append(p * MAP_SCALE + Vector3.UP * 0.1)
+	return out
 
 
 func rebuild() -> void:
