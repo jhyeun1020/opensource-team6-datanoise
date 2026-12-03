@@ -9,6 +9,13 @@ extends Control
 
 signal room_clicked(room_id: String)
 
+## 노드 번호 → 위치를 돌려 말한 단서. 방의 쓰임새를 떠올려야 풀린다. 노드 자리를 옮기면 여기도 고친다.
+const NODE_CLUES := {
+	1: "기계들이 잠들지 않는 유리벽 안",     # ML303 서버실
+	2: "칠판 너머가 곧 비상계단인 강의실",   # ML314 (칠판 벽이 비상계단과 맞닿아 있다)
+	3: "학생 대표들이 모이는 방",             # ML315 학회실
+}
+
 var quiz_mode := false:
 	set(v):
 		quiz_mode = v
@@ -161,6 +168,14 @@ func _draw() -> void:
 		var fwd := Vector2(fwd3.x, fwd3.z).normalized()
 		var side := Vector2(-fwd.y, fwd.x)
 		draw_colored_polygon(PackedVector2Array([pp2 + fwd * 12, pp2 - fwd * 7 + side * 7, pp2 - fwd * 7 - side * 7]), Color(1.0, 0.85, 0.2))
+	# 노드 단서: 찾아서 정제하면 초록으로 바뀐다
+	if not quiz_mode:
+		var done := shown_nodes().map(func(t): return t.node_index)
+		var cw := size.x * 0.3
+		for i in NODE_CLUES:
+			var cc := Color(0.4, 1.0, 0.6) if i in done else Color(0.95, 0.9, 0.6)
+			draw_string(font, Vector2(size.x * 0.05 + cw * (i - 1), size.y * 0.85), ("✓ " if i in done else "? ") + NODE_CLUES[i],
+				HORIZONTAL_ALIGNMENT_CENTER, cw, 16, cc)
 	# 쪽지 뒷면 메모: 괴물의 특징 (플레이테스트 #16 요청)
 	if not quiz_mode:
 		draw_string(font, Vector2(0, size.y * 0.885), "메모 — 글리치 교수: 빛을 비추면 굳는다 · 끄면 달려온다 · 소리를 듣고 온다 · 닫힌 문 너머는 못 본다",
