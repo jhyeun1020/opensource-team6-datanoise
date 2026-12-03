@@ -1,12 +1,12 @@
 extends Control
 ## 엔딩 약도 퀴즈 (학습 기능)
-## 탈출하면 3층 약도 위에서 "○○은 어디였을까요?" 3문제를 클릭으로 맞힌다.
+## 탈출하면 방 이름이 지워진 백지도 위에서 "○○은 어디였을까요?" 3문제를 클릭으로 맞힌다.
 ## 끝나면 finished(score, total) 를 보낸다.
 
 signal finished(score: int, total: int)
 
 const QUESTION_COUNT := 3
-const FEEDBACK_TIME := 1.3
+const FEEDBACK_TIME := 2.0   # 정답 방 이름을 읽을 시간
 
 var map: Control
 var score := 0

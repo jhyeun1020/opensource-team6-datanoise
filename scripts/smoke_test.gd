@@ -104,6 +104,7 @@ func _run() -> void:
 	hud.toggle_map()
 	await _frames(2)
 	_check(hud.map.visible and hud.map.room_at(hud.map._to_px(Vector2(40.6, -5.0))) == "ML303", "[M] 약도가 열리고 실제 방 위치를 그림 (ML303)")
+	_check(hud.map.shown_nodes().is_empty() and hud.map.shows_label("ML303"), "약도에 방 이름은 있고 노드 위치는 없음")
 	hud.toggle_map()
 	await _frames(1)
 	_check(not hud.map.visible, "[M] 약도 닫힘")
@@ -160,6 +161,7 @@ func _run() -> void:
 		"괴물 강화 (추격 %.1f, 달리기 %.1f 보다 느림)" % [monster.chase_speed, player.sprint_speed])
 	await get_tree().create_timer(finale.BLACKOUT_TIME + 0.4).timeout
 	_check(finale._lights[0].light_energy > 0.2 and finale._lights[0].light_color == finale.EMERGENCY, "정전 뒤 비상등이 켜짐")
+	_check(hud.map.shown_nodes().size() == GameManager.TOTAL_NODES, "정제한 노드는 약도에 표시")
 	_check(not hud._debug.visible, "개발용 괴물 상태 글자 숨김")
 
 	# ---- 학습: 방 도감 (노드가 있는 방에 들어갔으니 기록돼 있어야 한다)
@@ -270,8 +272,10 @@ func _run() -> void:
 	var hud2 := get_tree().root.find_child("HUD", true, false)
 	var quiz = hud2.quiz
 	_check(quiz.visible and quiz.current_answer() != "", "탈출 후 약도 퀴즈 시작")
+	_check(not quiz.map.shows_label(quiz.current_answer()) and quiz.map.shown_nodes().is_empty(), "퀴즈 지도는 방 이름·노드가 없는 백지도")
 	for k in 3:
 		quiz.answer(quiz.current_answer())
+		_check(quiz.map.shows_label(quiz.map.highlight.keys()[0]), "퀴즈 %d번: 답한 뒤 정답 이름 공개" % (k + 1))
 		await get_tree().create_timer(quiz.FEEDBACK_TIME + 0.2).timeout
 	_check(quiz.score == 3 and not quiz.visible, "퀴즈 3문제 정답 처리 (점수 %d)" % quiz.score)
 	_check(hud2._center.visible and hud2._center.text.find("비상계단") != -1, "결과 화면에 점수·방 도감·대피 안내")

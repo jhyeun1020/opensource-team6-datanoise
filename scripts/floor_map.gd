@@ -2,9 +2,10 @@ extends Control
 ## 3층 약도 화면 (학습 기능)
 ## 레벨 생성기의 map_data() 로 실제 평면(대피안내도 기준)을 그린다.
 ##   - 방: 들어가 본 방은 파랗게(방 도감), 처음 보는 방은 어둡게
-##   - 서버 노드(빨강 = 정제 전, 초록 = 정제 완료), 비상구, 현재 위치(노란 화살표)
+##   - 정제를 마친 서버 노드(초록), 비상구, 현재 위치(노란 화살표). 아직 못 찾은 노드는 그리지 않는다 (직접 찾아야 한다)
 ##   - 사선 복도 끝의 다른 학과 구역은 회색 빗금
-## quiz_mode 에서는 방을 클릭하면 room_clicked(id) 를 보낸다 (엔딩 퀴즈).
+## quiz_mode 에서는 방 이름이 없는 백지도가 되고, 방을 클릭하면 room_clicked(id) 를 보낸다 (엔딩 퀴즈).
+## 답을 고르면 정답과 고른 방(highlight)의 이름만 드러난다.
 
 signal room_clicked(room_id: String)
 
@@ -66,6 +67,18 @@ func _fit(panel: Rect2) -> void:
 	_offset = panel.position + (panel.size - span * _scale) * 0.5 - lo * _scale
 
 
+## 방 이름을 보여 줄까? 퀴즈에서는 답을 고른 뒤 그 방만.
+func shows_label(room_id: String) -> bool:
+	return not quiz_mode or highlight.has(room_id)
+
+
+## 약도에 그릴 노드: 이미 찾아서 정제한 것만. 퀴즈에서는 정답 단서가 되므로 숨긴다.
+func shown_nodes() -> Array:
+	if quiz_mode:
+		return []
+	return get_tree().get_nodes_in_group("terminals").filter(func(t): return t.purified)
+
+
 func _draw() -> void:
 	if _data.is_empty():
 		return
@@ -78,7 +91,7 @@ func _draw() -> void:
 	draw_string(font, Vector2(0, size.y * 0.06), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 22, Color(0.85, 0.9, 1.0))
 	var sub := "방 도감 %d / %d    ·    [M] 닫기" % [GameManager.visited.size(), GameManager.room_total]
 	if quiz_mode:
-		sub = "지도에서 방을 클릭하세요"
+		sub = "이름이 지워진 백지도입니다. 걸어 본 기억으로 방을 클릭하세요"
 	draw_string(font, Vector2(0, size.y * 0.06 + 30), sub, HORIZONTAL_ALIGNMENT_CENTER, size.x, 16, Color(0.7, 0.75, 0.8))
 
 	# 다른 학과 구역
@@ -87,8 +100,9 @@ func _draw() -> void:
 		var op := _poly_px(other)
 		draw_colored_polygon(op, Color(0.25, 0.25, 0.27, 0.5))
 		var oc := (op[0] + op[2]) * 0.5
-		draw_string(font, oc + Vector2(-80, 0), "다른 학과 구역", HORIZONTAL_ALIGNMENT_CENTER, 160, 13, Color(0.6, 0.6, 0.62))
-		draw_string(font, oc + Vector2(-80, 16), "(ML317~ML328)", HORIZONTAL_ALIGNMENT_CENTER, 160, 12, Color(0.6, 0.6, 0.62))
+		if not quiz_mode:
+			draw_string(font, oc + Vector2(-80, 0), "다른 학과 구역", HORIZONTAL_ALIGNMENT_CENTER, 160, 13, Color(0.6, 0.6, 0.62))
+			draw_string(font, oc + Vector2(-80, 16), "(ML317~ML328)", HORIZONTAL_ALIGNMENT_CENTER, 160, 12, Color(0.6, 0.6, 0.62))
 	# 바닥 (복도·홀·계단)
 	for poly in _data.get("floors", []):
 		draw_colored_polygon(_poly_px(poly), Color(0.2, 0.22, 0.26))
@@ -96,7 +110,7 @@ func _draw() -> void:
 	for r in _data.get("rooms", []):
 		var pp := _poly_px(r.poly)
 		var col := Color(0.13, 0.14, 0.17)
-		if GameManager.visited.has(r.id):
+		if GameManager.visited.has(r.id) and not quiz_mode:
 			col = Color(0.16, 0.3, 0.48)
 		if highlight.has(r.id):
 			col = highlight[r.id]
@@ -104,6 +118,8 @@ func _draw() -> void:
 		var closed := pp.duplicate()
 		closed.append(pp[0])
 		draw_polyline(closed, Color(0.75, 0.8, 0.85), 1.5)
+		if not shows_label(r.id):
+			continue
 		var c := Vector2.ZERO
 		for v in pp:
 			c += v
@@ -123,15 +139,20 @@ func _draw() -> void:
 		if line2 != "":
 			draw_string(font, c + Vector2(-w * 0.5, 13), line2, HORIZONTAL_ALIGNMENT_CENTER, w, 11, Color(0.75, 0.8, 0.85))
 	# 서버 노드
-	for t in get_tree().get_nodes_in_group("terminals"):
+	for t in shown_nodes():
 		var tp := _to_px(Vector2(t.global_position.x, t.global_position.z))
-		var tc := Color(0.3, 1.0, 0.5) if t.purified else Color(1.0, 0.25, 0.3)
+		var tc := Color(0.3, 1.0, 0.5)
 		draw_rect(Rect2(tp - Vector2(6, 6), Vector2(12, 12)), tc)
 		draw_string(font, tp + Vector2(-40, -10), "노드 %d" % t.node_index, HORIZONTAL_ALIGNMENT_CENTER, 80, 12, tc)
 	# 비상구
 	var ex := _to_px(_data.get("exit", Vector2.ZERO))
 	draw_rect(Rect2(ex - Vector2(7, 7), Vector2(14, 14)), Color(0.1, 0.9, 0.35))
 	draw_string(font, ex + Vector2(-50, 24), "비상구", HORIZONTAL_ALIGNMENT_CENTER, 100, 13, Color(0.3, 1.0, 0.5))
+	# 퀴즈: 방향을 잡을 기준점으로 시작 계단만 알려 준다
+	if quiz_mode:
+		var st := _to_px(_data.get("start", Vector2.ZERO))
+		draw_circle(st, 6.0, Color(1.0, 0.85, 0.2))
+		draw_string(font, st + Vector2(-50, -10), "시작 계단", HORIZONTAL_ALIGNMENT_CENTER, 100, 13, Color(1.0, 0.85, 0.2))
 	# 현재 위치
 	var p := GameManager.player
 	if show_player and p and not quiz_mode:
@@ -145,7 +166,9 @@ func _draw() -> void:
 		draw_string(font, Vector2(0, size.y * 0.885), "메모 — 글리치 교수: 빛을 비추면 굳는다 · 끄면 달려온다 · 소리를 듣고 온다 · 닫힌 문 너머는 못 본다",
 			HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, Color(1.0, 0.75, 0.55))
 	# 범례
-	var legend := "■ 들어가 본 방   ■ 아직 안 가 본 방   ■ 서버 노드(빨강 정제 전 / 초록 완료)   ■ 비상구   ▲ 현재 위치"
+	var legend := "■ 들어가 본 방   ■ 아직 안 가 본 방   ■ 정제한 서버 노드   ■ 비상구   ▲ 현재 위치"
+	if quiz_mode:
+		legend = "● 시작 계단   ■ 비상구"
 	draw_string(font, Vector2(0, size.y * 0.93), legend, HORIZONTAL_ALIGNMENT_CENTER, size.x, 14, Color(0.7, 0.75, 0.8))
 
 
