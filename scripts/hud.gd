@@ -53,6 +53,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		GameManager.restart()
 	elif event.is_action_pressed("map"):
 		toggle_map()
+	elif OS.is_debug_build() and event is InputEventKey and event.pressed and not event.echo \
+			and event.physical_keycode == KEY_F3:
+		_debug.visible = not _debug.visible
 
 
 ## [M] 약도 열고 닫기 (쪽지를 주운 뒤, 정제·사망·탈출 중이 아닐 때)
@@ -90,7 +93,7 @@ func _on_room_entered(_id: String, title: String, desc: String, first_time: bool
 
 func _on_map_picked() -> void:
 	_dex.visible = true
-	_show_toast("3층 약도를 얻었다\n[M] 키로 언제든 펼쳐 볼 수 있다", 4.0)
+	_show_toast("3층 약도를 얻었다  ·  [M] 키로 펼치기\n뒷면 메모: 놈은 빛을 비추면 굳는다. 끄는 순간 달려온다.\n소리를 듣고 오지만, 닫힌 문 너머는 보지 못한다.", 7.0)
 
 
 # ---------------------------------------------------------------- 구성
@@ -150,11 +153,11 @@ func _build() -> void:
 	_prompt.offset_bottom = -120
 
 	_center_bg = ColorRect.new()
-	_center_bg.color = Color(0, 0, 0, 0.75)
+	_center_bg.color = Color(0, 0, 0, 0.88)
 	_center_bg.visible = false
 	_center_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_center_bg)
-	_center_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_center_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	_center = Label.new()
 	_center.visible = false
@@ -198,6 +201,7 @@ func _build() -> void:
 
 	_debug = Label.new()
 	_debug.text = "MONSTER: DORMANT"
+	_debug.visible = false   # 개발용. 에디터 실행에서만 F3 으로 켠다
 	_debug.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_debug.add_theme_font_size_override("font_size", 14)
 	_debug.modulate = Color(1, 1, 1, 0.5)
@@ -213,9 +217,14 @@ func _build() -> void:
 
 func _on_node_purified(_index: int, count: int) -> void:
 	_nodes.text = "정제된 노드  %d / %d" % [count, GameManager.TOTAL_NODES]
+	if count >= GameManager.TOTAL_NODES:
+		_show_toast("비상구가 열렸다 — 남쪽 비상계단으로 대피하라\n괴물이 더 빨라지고 귀가 밝아졌다", 6.0)
 
 
 func _on_player_died() -> void:
+	await get_tree().create_timer(GameManager.SCARE_TIME).timeout  # 먼저 괴물 얼굴이 보인다
+	if not GameManager.is_dead:
+		return
 	_show_center("SIGNAL LOST\n\n괴물과 접촉했다.\n마지막 정제 지점으로 복귀합니다.", Color(1.0, 0.25, 0.3))
 
 

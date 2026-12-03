@@ -1,6 +1,6 @@
 # 사운드 (assets/sfx)
 
-여기 있는 `.wav` 37개는 **전부 직접 합성한 소리**다. 녹음 파일이나 외부 에셋을 쓰지 않았으므로 저작권·라이선스 문제가 없다 (프로젝트 MIT 라이선스에 포함).
+여기 있는 `.wav` 38개는 **전부 직접 합성한 소리**다. 녹음 파일이나 외부 에셋을 쓰지 않았으므로 저작권·라이선스 문제가 없다 (프로젝트 MIT 라이선스에 포함).
 
 - 만드는 법: `python tools/make_sfx.py` (Python 3 + NumPy). 고정 시드라 몇 번을 돌려도 똑같은 파일이 나온다.
 - 재생: `scripts/sound.gd` (Autoload `Sound`). 각 스크립트는 `Sound.play(...)` / `Sound.play_at(...)` 한 줄로 소리를 낸다.
@@ -29,6 +29,7 @@
 | gate_open | 비상구 개방: 강렬한 노이즈 + 육중한 소리 (기획안 6p) | door.gd | D |
 | amb_hum (루프) | 건물 전기 험 + 환기구 바람 | sound.gd | D |
 | amb_noise (루프) | 데이터 노이즈 층. 정제할수록 작아진다 (화면 노이즈와 같은 값) | sound.gd | D |
+| alarm (루프) | 노드 3개 정제 후 비상 경보음 | finale.gd | D |
 | server_hum (루프) | ML303 서버실 팬 소리 | level_builder.gd | D |
 | amb_knock / amb_spark / amb_creak | 가끔 멀리서 들리는 노크·스파크·삐걱 (연출만, 괴물은 못 들음) | sound.gd | D |
 | death / respawn | 사망 / 리스폰 | sound.gd | D |

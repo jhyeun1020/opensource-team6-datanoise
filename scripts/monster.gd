@@ -28,6 +28,11 @@ enum State { DORMANT, IDLE, INVESTIGATE, CHASE, FROZEN }
 @export var kill_distance := 1.2
 @export var idle_wander_radius := 6.0
 @export var activate_after_nodes := 1    # 이 개수 이상 정제되면 활성화
+@export_group("마지막 구간 (노드 3개 정제 후)")
+@export var final_chase_speed := 5.0     # 플레이어 달리기 6.0 보다는 느리다
+@export var final_investigate_speed := 3.2
+@export var final_hearing_range := 42.0
+@export var final_wander_radius := 14.0
 
 @onready var agent: NavigationAgent3D = $NavigationAgent3D
 @onready var model: Node3D = $Model
@@ -38,6 +43,7 @@ var spawn_position: Vector3
 var _last_known := Vector3.ZERO
 var _since_seen := 999.0
 var _idle_timer := 0.0
+var enraged := false                # 노드 3개 정제 후: 더 빠르고 귀가 밝다
 var _static: AudioStreamPlayer3D   # 몸에서 계속 나는 지지직 (가까워지면 들린다)
 var _step_accum := 0.0
 var _last_screech := -10000
@@ -66,6 +72,7 @@ func _ready() -> void:
 func reset() -> void:
 	global_position = spawn_position
 	velocity = Vector3.ZERO
+	model.rotation.x = 0.0
 	_since_seen = 999.0
 	_last_known = spawn_position
 	agent.target_position = spawn_position  # 이전 추격 목표를 잊는다
@@ -84,6 +91,33 @@ func _on_node_purified(_index: int, count: int) -> void:
 		# 첫 등장: 정제 소음이 난 쪽(플레이어 위치)으로 조사하러 간다.
 		if GameManager.player:
 			_investigate(GameManager.player.global_position)
+	if count >= GameManager.TOTAL_NODES and not enraged:
+		_enrage()
+
+
+## 플레이테스트 #16: 3개 정제 후 괴물 변화가 적다 → 빨라지고, 귀가 밝아지고, 바로 플레이어 쪽으로 온다.
+## 빛에 굳는 약점은 그대로다.
+func _enrage() -> void:
+	enraged = true
+	chase_speed = final_chase_speed
+	investigate_speed = final_investigate_speed
+	hearing_range = final_hearing_range
+	idle_wander_radius = final_wander_radius
+	Sound.play_at("monster_wake", global_position + Vector3.UP * 1.7, 4.0, 0.8, 10.0, 120.0)
+	if GameManager.player and (state == State.IDLE or state == State.INVESTIGATE):
+		_investigate(GameManager.player.global_position)
+	_apply_state_visuals()
+
+
+## 사망 연출: 플레이어를 향해 몸을 숙여 얼굴을 들이민다. 얼굴의 월드 위치를 돌려준다.
+func lunge_at(target: Node3D) -> Vector3:
+	var flat := target.global_position - global_position
+	flat.y = 0.0
+	if flat.length() > 0.05:
+		look_at(global_position + flat, Vector3.UP)
+	model.rotation.x = -asin(clampf((flat.length() - 0.75) / 2.0, 0.0, 0.5))
+	model.set_state_look(STATE_COLORS[State.CHASE], 1.0, false, true)
+	return model.face_position()
 
 
 func _on_noise(pos: Vector3, loudness: float) -> void:
@@ -262,6 +296,8 @@ func _apply_state_visuals() -> void:
 	# 얼굴 노이즈 색 = 상태 색. 빛에 굳거나 추격할 때 더 심하게 찢어진다.
 	var c: Color = STATE_COLORS[state]
 	var glitch := {State.IDLE: 0.25, State.INVESTIGATE: 0.45, State.CHASE: 0.8, State.FROZEN: 1.0}.get(state, 0.2) as float
+	if enraged:
+		glitch = maxf(glitch, 0.65)
 	model.set_state_look(c, glitch, state == State.FROZEN, state == State.CHASE)
 	# 몸의 지지직 소리도 상태를 따른다 (추격·빛에 굳음일 때 크고 높게)
 	if _static:

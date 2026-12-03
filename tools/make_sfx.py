@@ -502,6 +502,17 @@ def make_ambience():
     save("amb_creak", band(creak(1.8, 18, 40, 22), 0, 1500), 0.8)
 
 
+def make_alarm():
+    # 멀리서 울리는 먹먹한 2음 경보 (2.6초 루프 = 비상등이 한 번 밝아졌다 어두워지는 시간)
+    d = 2.6
+    x = np.zeros(int(d * SR))
+    for s, f in [(0.0, 587.0), (0.65, 466.0)]:
+        l = 0.6
+        tone = sine(const(l, f)) + 0.3 * sine(const(l, 2 * f)) + 0.12 * sine(const(l, 3 * f))
+        put(x, tone * hump(l, 0, l, l) ** 0.35, s)
+    save("alarm", band(x, 200, 1400), 0.6, fade=False)
+
+
 if __name__ == "__main__":
     make_steps()
     make_flash_click()
@@ -512,4 +523,5 @@ if __name__ == "__main__":
     make_body()
     make_ui()
     make_ambience()
+    make_alarm()
     print("->", OUT)
