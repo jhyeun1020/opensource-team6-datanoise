@@ -143,8 +143,12 @@ func _draw() -> void:
 		elif line2.find("공석") != -1:
 			line2 = "공석"
 		draw_string(font, c + Vector2(-w * 0.5, -2), line1, HORIZONTAL_ALIGNMENT_CENTER, w, 13, Color(0.95, 0.95, 0.95))
-		if line2 != "":
-			draw_string(font, c + Vector2(-w * 0.5, 13), line2, HORIZONTAL_ALIGNMENT_CENTER, w, 11, Color(0.75, 0.8, 0.85))
+		# 좁은 방에서 잘리지 않게 "우지영 LAB 2" 는 두 줄로
+		var sub_lines := line2.replace(" LAB", "
+LAB").split("
+", false)
+		for i in sub_lines.size():
+			draw_string(font, c + Vector2(-w * 0.5, 13 + i * 14), sub_lines[i], HORIZONTAL_ALIGNMENT_CENTER, w, 11, Color(0.75, 0.8, 0.85))
 	# 서버 노드
 	for t in shown_nodes():
 		var tp := _to_px(Vector2(t.global_position.x, t.global_position.z))

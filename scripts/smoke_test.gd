@@ -176,7 +176,7 @@ func _run() -> void:
 	var room_doors := get_tree().get_nodes_in_group("room_doors")
 	var open_doors := room_doors.filter(func(d): return not d.locked)
 	var locked_doors := room_doors.filter(func(d): return d.locked)
-	_check(open_doors.size() == 23 and locked_doors.size() == 1, "방 문 배치 (열리는 문 %d / 잠긴 문 %d)" % [open_doors.size(), locked_doors.size()])
+	_check(open_doors.size() == 23 and locked_doors.size() == 3, "방 문 배치 (열리는 문 %d / 잠긴 문 %d)" % [open_doors.size(), locked_doors.size()])
 	if open_doors.size() >= 2:
 		var rd = open_doors[0]
 		rd.interact(player)
@@ -197,6 +197,18 @@ func _run() -> void:
 		_check(bash.is_open, "괴물이 닫힌 문 앞에 오면 문이 열림")
 		monster.global_position = back
 		await _frames(2)
+
+	# ---- 모든 방: 열린 문 뒤에 숨을 자리가 있고, 문으로 들어오는 괴물 눈에 보이지 않는지
+	await _check_hiding(open_doors.filter(func(d): return d.width > 1.4))   # EPS·TPS 창고는 문을 닫고 숨는다
+
+	# ---- 랩실 담당 교수님 표시, 화장실 구조
+	var titles := {}
+	for r in GameManager.level.map_data().rooms:
+		titles[r.id] = r.title
+	for want in [["ML301", "김재윤"], ["ML302", "김진형"], ["ML305", "우지영"], ["ML307", "조정기"], ["ML316", "우지영"]]:
+		_check(titles[want[0]].contains(want[1] + " 교수 LAB실"), "방 안내에 담당 교수님: %s" % titles[want[0]])
+	_check(titles["ML305"].ends_with("LAB실 2"), "ML305 는 우지영 교수 LAB실 2")
+	_check(Level.WC_OPEN[1][0] - Level.WC_OPEN[0][1] < 0.3, "남녀 화장실 입구가 나란히 붙어 있음")
 
 	# ---- 문이 다 열린 뒤 괴물이 좁은 문을 지나 모든 구역으로 길을 찾는지 (실측 폭 2.5m 복도, 2m 문)
 	var nav_map: RID = monster.agent.get_navigation_map()
@@ -282,3 +294,46 @@ func _run() -> void:
 		await get_tree().create_timer(quiz.FEEDBACK_TIME + 0.2).timeout
 	_check(quiz.score == 3 and not quiz.visible, "퀴즈 3문제 정답 처리 (점수 %d)" % quiz.score)
 	_check(hud2._center.visible and hud2._center.text.find("비상계단") != -1, "결과 화면에 점수·방 도감·대피 안내")
+
+
+func _check_hiding(doors: Array) -> void:
+	await get_tree().create_timer(0.8).timeout   # 앞 검사에서 움직이던 문이 멈출 때까지
+	var was := {}
+	for d in doors:
+		was[d] = d.rotation.y
+		d.rotation.y = d._closed_rot + deg_to_rad(d.open_angle_deg)
+	await _frames(3)
+	var space: PhysicsDirectSpaceState3D = GameManager.player.get_world_3d().direct_space_state
+	var body := CapsuleShape3D.new()
+	body.radius = 0.32
+	body.height = 1.35
+	var bad: Array[String] = []
+	for d in doors:
+		var along := Vector3(cos(d._closed_rot), 0, -sin(d._closed_rot))   # 닫힌 문이 뻗는 방향
+		var into: Vector3 = d.global_transform.basis.x                      # 열린 문이 뻗는 방향 = 방 안쪽
+		var hinge: Vector3 = d.global_position
+		var why := ""
+		# 문짝 끝을 돌아 문 뒤로 들어가는 길과 숨는 자리에 몸이 들어가는가
+		for spot in [hinge + into * (d.width + 0.5) + along * 0.4, hinge + into * (d.width + 0.5) - along * 0.6, hinge + into * 0.7 - along * 0.6]:
+			var q := PhysicsShapeQueryParameters3D.new()
+			q.shape = body
+			q.transform = Transform3D(Basis(), spot + Vector3.UP * 0.8)
+			q.exclude = [GameManager.player.get_rid(), GameManager.monster.get_rid()]
+			if not space.intersect_shape(q, 1).is_empty():
+				why += " 자리막힘(%.1f, %.1f)" % [spot.x, spot.z]
+		# 복도 → 문간 → 방 안으로 들어오는 괴물의 눈에서 보이지 않는가
+		var hide: Vector3 = hinge + into * 0.7 - along * 0.6 + Vector3.UP * 1.4
+		for step in [-1.2, -0.4, 0.4, 1.2]:
+			var eye: Vector3 = hinge + along * (d.width * 0.5) + into * step + Vector3.UP * 1.6
+			var ray := PhysicsRayQueryParameters3D.create(eye, hide)
+			ray.exclude = [GameManager.player.get_rid(), GameManager.monster.get_rid()]
+			if space.intersect_ray(ray).is_empty():
+				why += " 보임(%.1f)" % step
+			if Vector2(eye.x - hide.x, eye.z - hide.z).length() < GameManager.monster.kill_distance:
+				why += " 닿음(%.1f)" % step
+		if why != "":
+			bad.append("(%.0f, %.0f)%s" % [hinge.x, hinge.z, why])
+	_check(doors.size() == 21 and bad.is_empty(), "문 뒤에 숨을 수 있는 방 문 %d / %d %s" % [doors.size() - bad.size(), doors.size(), bad])
+	for d in doors:
+		d.rotation.y = was[d]
+	await _frames(2)
