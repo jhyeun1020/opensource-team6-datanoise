@@ -140,6 +140,10 @@ func _draw() -> void:
 		var fwd := Vector2(fwd3.x, fwd3.z).normalized()
 		var side := Vector2(-fwd.y, fwd.x)
 		draw_colored_polygon(PackedVector2Array([pp2 + fwd * 12, pp2 - fwd * 7 + side * 7, pp2 - fwd * 7 - side * 7]), Color(1.0, 0.85, 0.2))
+	# 쪽지 뒷면 메모: 괴물의 특징 (플레이테스트 #16 요청)
+	if not quiz_mode:
+		draw_string(font, Vector2(0, size.y * 0.885), "메모 — 글리치 교수: 빛을 비추면 굳는다 · 끄면 달려온다 · 소리를 듣고 온다 · 닫힌 문 너머는 못 본다",
+			HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, Color(1.0, 0.75, 0.55))
 	# 범례
 	var legend := "■ 들어가 본 방   ■ 아직 안 가 본 방   ■ 서버 노드(빨강 정제 전 / 초록 완료)   ■ 비상구   ▲ 현재 위치"
 	draw_string(font, Vector2(0, size.y * 0.93), legend, HORIZONTAL_ALIGNMENT_CENTER, size.x, 14, Color(0.7, 0.75, 0.8))

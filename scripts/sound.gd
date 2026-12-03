@@ -21,9 +21,9 @@ const NAMES := [
 	"monster_static", "monster_step_1", "monster_step_2", "monster_screech", "monster_frozen", "monster_wake",
 	"heartbeat", "death", "respawn", "win",
 	"ui_chime", "quiz_ok", "quiz_no", "paper", "paper_unfold",
-	"amb_hum", "amb_noise", "server_hum", "terminal_hum", "amb_knock", "amb_spark", "amb_creak",
+	"amb_hum", "amb_noise", "server_hum", "terminal_hum", "amb_knock", "amb_spark", "amb_creak", "alarm",
 ]
-const LOOPS := ["amb_hum", "amb_noise", "server_hum", "terminal_hum", "monster_static"]
+const LOOPS := ["amb_hum", "amb_noise", "server_hum", "terminal_hum", "monster_static", "alarm"]
 const DISTANT := ["amb_knock", "amb_spark", "amb_creak"]
 
 const HUM_DB := -15.0

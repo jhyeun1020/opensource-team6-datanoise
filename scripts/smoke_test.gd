@@ -152,6 +152,16 @@ func _run() -> void:
 		hums_off = hums_off and not t.get_node("Loop_terminal_hum").playing
 	_check(hums_off, "정제한 터미널은 웅웅 소리 멈춤")
 
+	# ---- 마지막 구간: 비상등·경보음, 괴물 강화
+	var finale := get_tree().root.find_child("Finale", true, false)
+	_check(finale != null and finale.active and finale._lights.size() > 10 and finale._exit_lights.size() > 0, "3개 정제 후 비상등 연출 시작")
+	_check(finale.alarm != null and finale.alarm.playing, "비상 경보음 재생")
+	_check(monster.enraged and monster.chase_speed > 4.2 and monster.chase_speed < player.sprint_speed,
+		"괴물 강화 (추격 %.1f, 달리기 %.1f 보다 느림)" % [monster.chase_speed, player.sprint_speed])
+	await get_tree().create_timer(finale.BLACKOUT_TIME + 0.4).timeout
+	_check(finale._lights[0].light_energy > 0.2 and finale._lights[0].light_color == finale.EMERGENCY, "정전 뒤 비상등이 켜짐")
+	_check(not hud._debug.visible, "개발용 괴물 상태 글자 숨김")
+
 	# ---- 학습: 방 도감 (노드가 있는 방에 들어갔으니 기록돼 있어야 한다)
 	_check(GameManager.room_total >= 19, "방 도감 대상 %d개" % GameManager.room_total)
 	_check(GameManager.visited.has("ML303") and GameManager.visited.has("ML314") and GameManager.visited.has("ML315"),
@@ -234,8 +244,14 @@ func _run() -> void:
 	monster.global_position = player.global_position + forward * 0.5
 	await _frames(3)
 	_check(GameManager.is_dead, "접촉 시 사망")
+	await get_tree().create_timer(0.3).timeout
+	var to_face: Vector3 = (monster.model.face_position() - player.camera.global_position).normalized()
+	_check(rad_to_deg((-player.camera.global_transform.basis.z).angle_to(to_face)) < 12.0 and not hud._center.visible, "사망 연출: 시선이 괴물 얼굴로")
+	await get_tree().create_timer(GameManager.SCARE_TIME).timeout
+	_check(hud._center.visible, "사망 연출 뒤 안내 글자")
 	await get_tree().create_timer(GameManager.RESPAWN_DELAY + 0.5).timeout
 	_check(not GameManager.is_dead, "리스폰 완료")
+	_check(player.head.rotation == Vector3.ZERO and monster.model.rotation.x == 0.0 and not hud._center.visible, "리스폰 후 시선·괴물 자세 복구")
 	_check(player.global_position.distance_to(checkpoint) < 0.5, "체크포인트 위치에서 리스폰")
 	_check(monster.global_position.distance_to(monster.spawn_position) < 0.5, "괴물 스폰 위치로 복귀")
 	_check(GameManager.purified_count == GameManager.TOTAL_NODES, "리스폰 후 정제 진행도 유지")

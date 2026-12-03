@@ -7,10 +7,18 @@ extends ColorRect
 @export var spike_decay := 1.5
 
 var _spike := 0.0
+var _dead_t := 0.0
 
 
 func _ready() -> void:
 	GameManager.noise_emitted.connect(_on_noise)
+	GameManager.node_purified.connect(_on_node_purified)
+
+
+## 기획안 6p: 마지막 노드를 정제하면 "강렬한 노이즈와 함께" 문이 열린다
+func _on_node_purified(_index: int, count: int) -> void:
+	if count >= GameManager.TOTAL_NODES:
+		_spike = 1.8
 
 
 func _on_noise(pos: Vector3, loudness: float) -> void:
@@ -32,8 +40,9 @@ func _process(delta: float) -> void:
 		monster_term = clampf(1.0 - d / monster_noise_range, 0.0, 1.0) * 0.6
 
 	var intensity := clampf(base + monster_term + _spike, 0.0, 1.0)
+	_dead_t = _dead_t + delta if GameManager.is_dead else 0.0
 	if GameManager.is_dead:
-		intensity = 1.0
+		intensity = 0.4 if _dead_t < GameManager.SCARE_TIME else 1.0
 	elif GameManager.has_won:
 		intensity = 0.0
 	(material as ShaderMaterial).set_shader_parameter("intensity", intensity)

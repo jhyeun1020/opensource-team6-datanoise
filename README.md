@@ -1,6 +1,6 @@
 # 미디어랩스: 데이터 노이즈 — 초단기 공포 탈출 게임
 
-오픈소스SW 6조 팀 프로젝트. 팀 기획안 「초단기 공포 탈출 게임 기획안 리포트」를 바탕으로 한 Godot 4 프로젝트. 현재 **그레이박스 프로토타입** 상태다.
+오픈소스SW 6조 팀 프로젝트. 팀 기획안 「초단기 공포 탈출 게임 기획안 리포트」를 바탕으로 한 Godot 4 프로젝트. 실제 미디어랩스관 3층 평면에서 시작부터 탈출까지 플레이할 수 있는 **발표용 빌드(v0.3)** 상태다.
 회색 상자 복도, 빨간 캡슐 괴물, 글자만 있는 터미널로 "정제 중 괴물이 다가오고 빛으로 멈추는" 루프가 재미있는지 먼저 확인하는 것이 목적이다.
 
 ## 실행
@@ -58,8 +58,21 @@ godot --path . res://scenes/smoke_test.tscn
     ML303 서버실 / ML314 강의실(칠판 앞) / ML315 학회실
   첫 정제 후 글리치 괴물이 깨어난다
   3개 모두 정제 ─▶ 홀 옆 남쪽 비상계단 문(비상구) 열림 ─▶ 대피 동선대로 탈출
+  마지막 구간: 정전 → 붉은 비상등과 경보음, 괴물이 더 빨라지고 귀가 밝아진다 (빛에 굳는 약점은 그대로)
   (엘리베이터는 대피안내도 규칙대로 '화재 시 사용 금지')
 ```
+
+## 플레이테스트 반영 (이슈 #16)
+
+| 피드백 | 바꾼 것 |
+|---|---|
+| 길을 찾기 어렵다, 시작할 때 노드 위치 약도가 있으면 좋겠다 | 계단실의 3층 약도 쪽지와 **M** 약도 |
+| 괴물의 약점·특징이 적힌 쪽지 | 약도 쪽지 뒷면 메모 (주울 때와 약도 화면 아래에 표시) |
+| 노드 3개 정제 후 괴물과 분위기 변화가 적다 | 비상등·경보음 연출(`finale.gd`), 괴물 강화(추격 4.2 → 5.0, 청취 30 → 42m) |
+
+| 정제 전 복도 | 3개 정제 후 | 사망 연출 |
+|---|---|---|
+| ![](docs/screenshots/finale_before.png) | ![](docs/screenshots/finale_after.png) | ![](docs/screenshots/death_scare.png) |
 
 ## 학습 기능 (기획 목적: 신입생이 학과 건물을 익히게 한다)
 
@@ -79,7 +92,7 @@ godot --path . res://scenes/smoke_test.tscn
 
 ## 사운드 (공포 분위기 + 플레이 단서)
 
-효과음·환경음 37개를 `tools/make_sfx.py`(Python + NumPy)로 **직접 합성**했다. 녹음 파일·외부 에셋이 없어 라이선스 문제가 없다. 전체 목록은 [`assets/sfx/README.md`](assets/sfx/README.md).
+효과음·환경음 38개를 `tools/make_sfx.py`(Python + NumPy)로 **직접 합성**했다. 녹음 파일·외부 에셋이 없어 라이선스 문제가 없다. 전체 목록은 [`assets/sfx/README.md`](assets/sfx/README.md).
 
 | 소리 | 플레이에서 하는 일 |
 |---|---|
@@ -99,7 +112,7 @@ godot --path . res://scenes/smoke_test.tscn
 
 | 질문 | 뼈대의 규칙 | 어디서 바꾸나 |
 |---|---|---|
-| 실패·재시도 | 괴물 접촉 = 즉사. 2초 뒤 **마지막으로 정제한 지점**에서 재시작. 정제한 노드는 유지. 괴물은 스폰 위치로 돌아감 | `game_manager.gd` RESPAWN_DELAY, `purify_node()` |
+| 실패·재시도 | 괴물 접촉 = 즉사(괴물 얼굴이 0.8초 보임). 2.4초 뒤 **마지막으로 정제한 지점**에서 재시작. 정제한 노드는 유지. 괴물은 스폰 위치로 돌아감 | `game_manager.gd` RESPAWN_DELAY, `purify_node()` |
 | 괴물 접촉 결과 | 체력·자원·탄약 없음. 1회 접촉 즉사 | `monster.gd` kill_distance |
 | 손전등 제약 | 켜두면 25초 분량 배터리 소모, 끄면 초당 0.6 회복. **터미널 조작 중엔 손전등을 켤 수 없음** | `player.gd` battery_* |
 | 미니게임 오답 | 오답 = 큰 소음(1.0) + 처음부터 다시. 즉사는 아님. 20초 초과 = 실패 + 큰 소음. 터미널은 남아서 재시도 가능 | `minigame.gd` time_limit, mistake_noise |
@@ -111,7 +124,7 @@ godot --path . res://scenes/smoke_test.tscn
 | **A 플레이어** | 이동, 손전등 배터리, 상호작용, 발소리 | `scripts/player.gd`, `scenes/player.tscn` |
 | **B 괴물 AI** | 상태기계, 소음 청취, 빛 반응, 길찾기, 괴물 모습 | `scripts/monster.gd`, `scripts/monster_model.gd`, `scenes/monster.tscn` |
 | **C 미니게임·UI** | 0/1 순서 입력, 패턴 대조, HUD | `scripts/minigame.gd`, `scripts/terminal.gd`, `scripts/hud.gd` |
-| **D 레벨·연출** | 3층 레벨, 문·셔터, 조명, 노이즈 셰이더, 사운드 | `scripts/level_builder.gd`, `scripts/door.gd`, `scripts/start_door.gd`, `scripts/room_door.gd`, `scripts/noise_overlay.gd`, `scripts/sound.gd`, `tools/make_sfx.py`, `shaders/` |
+| **D 레벨·연출** | 3층 레벨, 문, 조명, 마지막 구간 연출, 노이즈 셰이더, 사운드 | `scripts/level_builder.gd`, `scripts/door.gd`, `scripts/start_door.gd`, `scripts/room_door.gd`, `scripts/noise_overlay.gd`, `scripts/finale.gd`, `scripts/sound.gd`, `tools/make_sfx.py`, `shaders/` |
 
 **서로의 파일을 직접 고치지 않는다.** 파트 간 접점은 아래 이벤트만 쓴다.
 
@@ -148,7 +161,7 @@ DORMANT ──노드1 정제──▶ IDLE ──소음 들림──▶ INVESTIG
 
 ## 레벨 (`level_builder.gd`)
 
-코드가 상자를 쌓아 만든다(그레이박스). 네비메시도 실행 시 베이크된다.
+코드가 상자를 쌓아 만든다. 네비메시도 실행 시 베이크된다.
 스크립트가 `@tool` 이라 **에디터에서 `scenes/main.tscn` 을 열면 맵이 3D 뷰에 그대로 보인다.** 위에서 내려다보려면 3D 뷰에서 키패드 **7**, 마우스 휠로 줌, 휠 클릭 드래그로 이동.
 
 **평면**은 3층 복도에 붙은 '비상시 대피안내도'를 그대로 옮겼다. 축척은 안내도 1px = 0.0268m로, Polycam 스캔 실측(복도 폭 2.4m, PC실 14.6 x 7.5m)과 맞는다.
@@ -200,7 +213,7 @@ DORMANT ──노드1 정제──▶ IDLE ──소음 들림──▶ INVESTIG
 | Godot Engine 4.7 | 게임 엔진 (렌더링, 물리, 네비게이션, UI, 셰이더) | MIT | https://godotengine.org |
 | GDScript | 게임 로직 스크립트 언어 (Godot 내장) | MIT | https://docs.godotengine.org |
 | FFmpeg | 현장 영상에서 장면 추출 (맵 제작 자료 분석) | LGPL/GPL | https://ffmpeg.org |
-| Python · NumPy | 효과음 37개 합성 (`tools/make_sfx.py`: FFT 필터, 비트크러시 등) | PSF / BSD-3-Clause | https://numpy.org |
+| Python · NumPy | 효과음 38개 합성 (`tools/make_sfx.py`: FFT 필터, 비트크러시 등) | PSF / BSD-3-Clause | https://numpy.org |
 
 에셋을 추가하면 여기에 이름·출처·라이선스를 반드시 적는다. 후보: Kenney (CC0, kenney.nl), freesound (CC0 필터), Poly Haven (CC0).
 

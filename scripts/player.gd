@@ -21,6 +21,7 @@ signal interact_target_changed(target: Node)  # null이면 프롬프트 숨김
 
 @onready var head: Node3D = $Head
 @onready var camera: Camera3D = $Head/Camera3D
+@onready var _fov: float = camera.fov
 @onready var flashlight: SpotLight3D = $Head/Camera3D/Flashlight
 @onready var interact_ray: RayCast3D = $Head/Camera3D/InteractRay
 
@@ -31,6 +32,8 @@ var input_locked := false
 var _step_accum := 0.0
 var _mouse_warmup := 0.0
 var _current_target: Node = null
+var _scare: Tween
+var _scare_light: OmniLight3D
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 
@@ -41,7 +44,7 @@ func _ready() -> void:
 	GameManager.register_player(self)
 	GameManager.minigame_started.connect(func(_t): _set_locked(true))
 	GameManager.minigame_finished.connect(func(_t, _ok): _set_locked(false))
-	GameManager.player_died.connect(func(): _set_locked(true))
+	GameManager.player_died.connect(_on_died)
 	GameManager.player_respawned.connect(_on_respawned)
 	GameManager.game_won.connect(func(): _set_locked(true))
 	_capture_mouse()
@@ -214,4 +217,38 @@ func _on_respawned(pos: Vector3) -> void:
 	velocity = Vector3.ZERO
 	battery = battery_max
 	battery_changed.emit(1.0)
+	if _scare:
+		_scare.kill()
+	head.rotation = Vector3.ZERO
+	camera.h_offset = 0.0
+	camera.v_offset = 0.0
+	camera.fov = _fov
+	if is_instance_valid(_scare_light):
+		_scare_light.queue_free()
 	_set_locked(false)
+
+
+## 사망 연출: 시선이 괴물 얼굴로 홱 돌아가고 화면이 떨린다 (SCARE_TIME 초)
+func _on_died() -> void:
+	_set_locked(true)
+	var m := GameManager.monster
+	if m == null or not m.visible:
+		return
+	var to_face: Vector3 = m.lunge_at(self) - camera.global_position
+	var yaw := atan2(-to_face.x, -to_face.z)
+	var pitch := atan2(to_face.y, Vector2(to_face.x, to_face.z).length())
+	var yaw0 := rotation.y
+	var pitch0 := head.rotation.x
+	_scare_light = OmniLight3D.new()
+	_scare_light.light_color = Color(1.0, 0.35, 0.3)
+	_scare_light.light_energy = 1.6
+	_scare_light.omni_range = 3.5
+	camera.add_child(_scare_light)
+	_scare = create_tween()
+	_scare.tween_method(func(k: float):
+		rotation.y = lerp_angle(yaw0, yaw, k)
+		head.rotation.x = lerpf(pitch0, pitch, k)
+		camera.fov = lerpf(_fov, 40.0, k), 0.0, 1.0, 0.14)
+	_scare.tween_method(func(k: float):
+		camera.h_offset = randf_range(-0.03, 0.03) * k
+		camera.v_offset = randf_range(-0.03, 0.03) * k, 1.0, 0.0, GameManager.SCARE_TIME)

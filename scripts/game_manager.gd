@@ -25,7 +25,8 @@ signal map_picked
 signal room_entered(room_id: String, title: String, desc: String, first_time: bool)
 
 const TOTAL_NODES := 3
-const RESPAWN_DELAY := 2.0
+const RESPAWN_DELAY := 2.4
+const SCARE_TIME := 0.8      # 사망 직후 괴물 얼굴이 보이는 시간 (그 뒤 안내 글자)
 
 var purified_count := 0
 var checkpoint_position := Vector3.ZERO

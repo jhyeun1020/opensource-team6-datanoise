@@ -124,6 +124,11 @@ func _build() -> void:
 	_head_pivot.add_child(head)
 
 
+## 얼굴 한가운데의 월드 위치 (사망 연출에서 카메라가 바라볼 점)
+func face_position() -> Vector3:
+	return _head_pivot.global_transform * Vector3(0, 0.15, 0)
+
+
 ## 괴물 상태에 따른 모습. color = 상태 색, glitch = 찢어짐 정도.
 func set_state_look(color: Color, glitch: float, frozen: bool, chasing: bool) -> void:
 	_frozen = frozen

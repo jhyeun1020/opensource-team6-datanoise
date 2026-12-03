@@ -151,6 +151,10 @@ func _ready() -> void:
 	GameManager.level = self
 	GameManager.room_total = _map_rooms.size()
 	_place_ambient_sounds()
+	var finale := preload("res://scripts/finale.gd").new()
+	finale.name = "Finale"
+	add_child(finale)
+	finale.setup(_extras)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	var nm := NavigationMesh.new()
