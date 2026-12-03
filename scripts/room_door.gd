@@ -107,5 +107,5 @@ func _physics_process(_delta: float) -> void:
 		return
 	var center := global_transform * Vector3(width * 0.5, 0.0, 0.0)
 	var flat := Vector2(m.global_position.x - center.x, m.global_position.z - center.z)
-	if flat.length() < 1.3:
+	if flat.length() < 1.3 and m.wants_door(global_position, global_transform * Vector3(width, 0.0, 0.0)):
 		_set_open(true, 0.8)  # 괴물이 문을 밀어젖힌다 (쾅)

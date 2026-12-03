@@ -104,6 +104,10 @@ func _run() -> void:
 	hud.toggle_map()
 	await _frames(2)
 	_check(hud.map.visible and hud.map.room_at(hud.map._to_px(Vector2(40.6, -5.0))) == "ML303", "[M] 약도가 열리고 실제 방 위치를 그림 (ML303)")
+	_check(hud.map.shown_nodes().is_empty() and hud.map.shows_label("ML303"), "약도에 방 이름은 있고 노드 위치는 없음")
+	var clue_ids: Array = hud.map.NODE_CLUES.keys()
+	var node_ids := terminals.map(func(t): return t.node_index)
+	_check(clue_ids == node_ids, "노드마다 수수께끼 단서 1개 (%s)" % [clue_ids])
 	hud.toggle_map()
 	await _frames(1)
 	_check(not hud.map.visible, "[M] 약도 닫힘")
@@ -160,6 +164,7 @@ func _run() -> void:
 		"괴물 강화 (추격 %.1f, 달리기 %.1f 보다 느림)" % [monster.chase_speed, player.sprint_speed])
 	await get_tree().create_timer(finale.BLACKOUT_TIME + 0.4).timeout
 	_check(finale._lights[0].light_energy > 0.2 and finale._lights[0].light_color == finale.EMERGENCY, "정전 뒤 비상등이 켜짐")
+	_check(hud.map.shown_nodes().size() == GameManager.TOTAL_NODES, "정제한 노드는 약도에 표시")
 	_check(not hud._debug.visible, "개발용 괴물 상태 글자 숨김")
 
 	# ---- 학습: 방 도감 (노드가 있는 방에 들어갔으니 기록돼 있어야 한다)
@@ -171,7 +176,7 @@ func _run() -> void:
 	var room_doors := get_tree().get_nodes_in_group("room_doors")
 	var open_doors := room_doors.filter(func(d): return not d.locked)
 	var locked_doors := room_doors.filter(func(d): return d.locked)
-	_check(open_doors.size() == 23 and locked_doors.size() == 1, "방 문 배치 (열리는 문 %d / 잠긴 문 %d)" % [open_doors.size(), locked_doors.size()])
+	_check(open_doors.size() == 23 and locked_doors.size() == 3, "방 문 배치 (열리는 문 %d / 잠긴 문 %d)" % [open_doors.size(), locked_doors.size()])
 	if open_doors.size() >= 2:
 		var rd = open_doors[0]
 		rd.interact(player)
@@ -187,11 +192,39 @@ func _run() -> void:
 			_check(not ld.is_open, "잠긴 문은 열리지 않음")
 		var bash = open_doors[1]
 		var back: Vector3 = monster.global_position
-		monster.global_position = bash.global_transform * Vector3(bash.width * 0.5, 0.1, 0.6)
+		var outside: Vector3 = bash.global_transform * Vector3(bash.width * 0.5, 0.1, 0.6)
+		if absf(outside.z) > absf(bash.global_position.z):   # 문의 앞뒤는 문마다 달라서 복도 쪽을 고른다
+			outside = bash.global_transform * Vector3(bash.width * 0.5, 0.1, -0.6)
+		var inside: Vector3 = bash.global_position * 2.0 - outside
+		monster.global_position = outside
+		monster._change_state(monster.State.IDLE)
+		monster._idle_timer = 99.0
+		monster.agent.target_position = outside + Vector3(6.0, 0.0, 0.0)
 		await _frames(3)
-		_check(bash.is_open, "괴물이 닫힌 문 앞에 오면 문이 열림")
+		_check(not bash.is_open, "순찰하며 지나치는 문은 열지 않음")
+		monster.global_position = outside
+		monster.agent.target_position = Vector3(outside.x, 0.1, inside.z + signf(inside.z) * 1.5)
+		await _frames(3)
+		_check(bash.is_open, "순찰 길이 문을 지나면 연다")
+		bash._set_open(false, 0.0)
+		monster.global_position = outside
+		monster._investigate(outside + Vector3(6.0, 0.0, 0.0))
+		await _frames(3)
+		_check(bash.is_open, "소리를 조사하는 괴물은 닫힌 문을 밀어젖힘")
 		monster.global_position = back
 		await _frames(2)
+
+	# ---- 모든 방: 열린 문 뒤에 숨을 자리가 있고, 문으로 들어오는 괴물 눈에 보이지 않는지
+	await _check_hiding(open_doors.filter(func(d): return d.width > 1.4))   # EPS·TPS 창고는 문을 닫고 숨는다
+
+	# ---- 랩실 담당 교수님 표시, 화장실 구조
+	var titles := {}
+	for r in GameManager.level.map_data().rooms:
+		titles[r.id] = r.title
+	for want in [["ML301", "김재윤"], ["ML302", "김진형"], ["ML305", "우지영"], ["ML307", "조정기"], ["ML316", "우지영"]]:
+		_check(titles[want[0]].contains(want[1] + " 교수 LAB실"), "방 안내에 담당 교수님: %s" % titles[want[0]])
+	_check(titles["ML305"].ends_with("LAB실 2"), "ML305 는 우지영 교수 LAB실 2")
+	_check(Level.WC_OPEN[1][0] - Level.WC_OPEN[0][1] < 0.3, "남녀 화장실 입구가 나란히 붙어 있음")
 
 	# ---- 문이 다 열린 뒤 괴물이 좁은 문을 지나 모든 구역으로 길을 찾는지 (실측 폭 2.5m 복도, 2m 문)
 	var nav_map: RID = monster.agent.get_navigation_map()
@@ -253,7 +286,10 @@ func _run() -> void:
 	_check(not GameManager.is_dead, "리스폰 완료")
 	_check(player.head.rotation == Vector3.ZERO and monster.model.rotation.x == 0.0 and not hud._center.visible, "리스폰 후 시선·괴물 자세 복구")
 	_check(player.global_position.distance_to(checkpoint) < 0.5, "체크포인트 위치에서 리스폰")
-	_check(monster.global_position.distance_to(monster.spawn_position) < 0.5, "괴물 스폰 위치로 복귀")
+	_check(monster.global_position.distance_to(monster.spawn_position) < 0.5
+		and monster.global_position.distance_to(checkpoint) >= monster.respawn_min_distance - 0.5,
+		"괴물은 리스폰 자리에서 먼 순찰점에서 다시 나옴 (%.0f m)" % monster.global_position.distance_to(checkpoint))
+	await _check_patrol(checkpoint)
 	_check(GameManager.purified_count == GameManager.TOTAL_NODES, "리스폰 후 정제 진행도 유지")
 
 	_check(Sound.noise_layer.volume_db < Sound.NOISE_MAX_DB - 10.0, "정제할수록 데이터 노이즈 소리 감소 (%.1f dB)" % Sound.noise_layer.volume_db)
@@ -270,8 +306,87 @@ func _run() -> void:
 	var hud2 := get_tree().root.find_child("HUD", true, false)
 	var quiz = hud2.quiz
 	_check(quiz.visible and quiz.current_answer() != "", "탈출 후 약도 퀴즈 시작")
+	_check(not quiz.map.shows_label(quiz.current_answer()) and quiz.map.shown_nodes().is_empty(), "퀴즈 지도는 방 이름·노드가 없는 백지도")
 	for k in 3:
 		quiz.answer(quiz.current_answer())
+		_check(quiz.map.shows_label(quiz.map.highlight.keys()[0]), "퀴즈 %d번: 답한 뒤 정답 이름 공개" % (k + 1))
 		await get_tree().create_timer(quiz.FEEDBACK_TIME + 0.2).timeout
 	_check(quiz.score == 3 and not quiz.visible, "퀴즈 3문제 정답 처리 (점수 %d)" % quiz.score)
 	_check(hud2._center.visible and hud2._center.text.find("비상계단") != -1, "결과 화면에 점수·방 도감·대피 안내")
+
+
+## 순찰: 문틀에 걸려 멈추지 않고 길목을 벗어나는지, 리스폰 자리가 늘 먼지
+func _check_patrol(checkpoint: Vector3) -> void:
+	var monster := GameManager.monster
+	var player := GameManager.player
+	var nav_map: RID = monster.agent.get_navigation_map()
+	var points: Array[Vector3] = GameManager.level.patrol_points()
+	for p in points:
+		var near := NavigationServer3D.map_get_closest_point(nav_map, p)
+		_check(Vector2(near.x - p.x, near.z - p.z).length() < 0.3, "순찰점 (%.0f, %.0f) 이 걸을 수 있는 곳" % [p.x, p.z])
+	var worst := INF
+	for t in get_tree().get_nodes_in_group("terminals"):
+		GameManager.checkpoint_position = t.global_position
+		for angry in [false, true]:
+			monster.enraged = angry
+			for k in 8:
+				worst = minf(worst, monster._pick_respawn().distance_to(t.global_position))
+	GameManager.checkpoint_position = checkpoint
+	_check(worst >= monster.respawn_min_distance, "어느 노드에서 다시 시작해도 괴물은 %.0f m 이상 떨어짐" % worst)
+
+	# 예전에 멈추던 자리: ML314 서쪽 문틀에 거의 정면으로 부딪히는 길
+	var keep: Vector3 = player.global_position
+	player.global_position = Level.START_POS
+	monster._change_state(monster.State.IDLE)
+	monster._idle_timer = 99.0
+	monster.global_position = Vector3(13.643, 0.05, 1.817)
+	await _frames(2)
+	monster.agent.target_position = Vector3(9.386, 0.1, 1.05)
+	await get_tree().create_timer(1.0).timeout
+	_check(monster._stuck < 0.5, "문틀에 닿아도 계속 움직임 (막힌 시간 %.1f초)" % monster._stuck)
+	await get_tree().create_timer(2.0).timeout
+	_check(monster.global_position.x < 12.5, "문틀에 걸려도 미끄러져 빠져나옴 (x %.1f)" % monster.global_position.x)
+	player.global_position = keep
+
+
+func _check_hiding(doors: Array) -> void:
+	await get_tree().create_timer(0.8).timeout   # 앞 검사에서 움직이던 문이 멈출 때까지
+	var was := {}
+	for d in doors:
+		was[d] = d.rotation.y
+		d.rotation.y = d._closed_rot + deg_to_rad(d.open_angle_deg)
+	await _frames(3)
+	var space: PhysicsDirectSpaceState3D = GameManager.player.get_world_3d().direct_space_state
+	var body := CapsuleShape3D.new()
+	body.radius = 0.32
+	body.height = 1.35
+	var bad: Array[String] = []
+	for d in doors:
+		var along := Vector3(cos(d._closed_rot), 0, -sin(d._closed_rot))   # 닫힌 문이 뻗는 방향
+		var into: Vector3 = d.global_transform.basis.x                      # 열린 문이 뻗는 방향 = 방 안쪽
+		var hinge: Vector3 = d.global_position
+		var why := ""
+		# 문짝 끝을 돌아 문 뒤로 들어가는 길과 숨는 자리에 몸이 들어가는가
+		for spot in [hinge + into * (d.width + 0.5) + along * 0.4, hinge + into * (d.width + 0.5) - along * 0.6, hinge + into * 0.7 - along * 0.6]:
+			var q := PhysicsShapeQueryParameters3D.new()
+			q.shape = body
+			q.transform = Transform3D(Basis(), spot + Vector3.UP * 0.8)
+			q.exclude = [GameManager.player.get_rid(), GameManager.monster.get_rid()]
+			if not space.intersect_shape(q, 1).is_empty():
+				why += " 자리막힘(%.1f, %.1f)" % [spot.x, spot.z]
+		# 복도 → 문간 → 방 안으로 들어오는 괴물의 눈에서 보이지 않는가
+		var hide: Vector3 = hinge + into * 0.7 - along * 0.6 + Vector3.UP * 1.4
+		for step in [-1.2, -0.4, 0.4, 1.2]:
+			var eye: Vector3 = hinge + along * (d.width * 0.5) + into * step + Vector3.UP * 1.6
+			var ray := PhysicsRayQueryParameters3D.create(eye, hide)
+			ray.exclude = [GameManager.player.get_rid(), GameManager.monster.get_rid()]
+			if space.intersect_ray(ray).is_empty():
+				why += " 보임(%.1f)" % step
+			if Vector2(eye.x - hide.x, eye.z - hide.z).length() < GameManager.monster.kill_distance:
+				why += " 닿음(%.1f)" % step
+		if why != "":
+			bad.append("(%.0f, %.0f)%s" % [hinge.x, hinge.z, why])
+	_check(doors.size() == 21 and bad.is_empty(), "문 뒤에 숨을 수 있는 방 문 %d / %d %s" % [doors.size() - bad.size(), doors.size(), bad])
+	for d in doors:
+		d.rotation.y = was[d]
+	await _frames(2)
