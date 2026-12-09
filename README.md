@@ -1,14 +1,49 @@
 # 미디어랩스: 데이터 노이즈 — 초단기 공포 탈출 게임
 
-오픈소스SW 6조 팀 프로젝트. 팀 기획안 「초단기 공포 탈출 게임 기획안 리포트」를 바탕으로 한 Godot 4 프로젝트. 실제 미디어랩스관 3층 평면에서 시작부터 탈출까지 플레이할 수 있는 **발표용 빌드(v0.4)** 상태다.
-회색 상자 복도, 빨간 캡슐 괴물, 글자만 있는 터미널로 "정제 중 괴물이 다가오고 빛으로 멈추는" 루프가 재미있는지 먼저 확인하는 것이 목적이다.
+![비상등이 켜진 미디어랩스관 3층 복도 (게임 화면)](docs/screenshots/finale_after.png)
 
-## 실행
+**신입생이 학과 건물을 몸으로 익히게 하는 공포 탈출 게임.** 미디어랩스관 3층(AI·빅데이터학과 구역)을 실제 대피안내도와 현장 영상대로 만든 맵에서, 괴물을 피해 서버 노드 3개를 정제하고 비상계단으로 탈출한다. 탈출하면 약도 퀴즈로 방 위치를 확인한다.
+
+오픈소스SW 6조 팀 프로젝트 · Godot 4 · MIT 라이선스 · 공개 빌드 **v0.3** (2026-12-03, [Releases](https://github.com/jhyeun1020/opensource-team6-datanoise/releases))
+
+**목차** — [바로 플레이하기](#바로-플레이하기-windows) · [게임 소개](#게임-소개) · [조작](#조작) · [소스에서 실행](#소스에서-실행-godot) · [폴더 구성](#폴더-구성) · [협업 방식](#협업-방식) · [사용한 오픈소스](#사용한-오픈소스)
+
+## 바로 플레이하기 (Windows)
+
+Godot을 설치하지 않아도 된다.
+
+1. [Releases](https://github.com/jhyeun1020/opensource-team6-datanoise/releases/latest)에서 `DataNoise_v0.3_windows.zip` 을 받는다.
+2. zip을 마우스 오른쪽 → **압축 풀기**로 폴더째 푼다. (zip 안에서 바로 실행하면 안 될 수 있다.)
+3. `DataNoise.exe` 를 실행한다. "Windows의 PC 보호" 창이 뜨면 **추가 정보 → 실행**. (서명하지 않은 학생 프로젝트라서 뜨는 경고다.)
+4. 화면이 검거나 바로 꺼지면 같은 폴더의 `그래픽 문제 시 실행.bat` 을 실행한다. (오래된 그래픽 카드용 호환 모드)
+
+- Windows 10/11 64비트. Mac 실행 파일은 아직 없다 (아래 [소스에서 실행](#소스에서-실행-godot)으로는 가능).
+- **이어폰을 끼고** 하는 것을 권한다. 괴물 발소리와 위치가 소리로 들린다.
+- 화면 노이즈·깜빡임과 깜짝 놀라는 장면이 있다.
+- 자세한 설명: [`docs/플레이_설명서.txt`](docs/플레이_설명서.txt)
+
+## 게임 소개
+
+| | |
+|---|---|
+| 목표 | 오염된 서버 노드 3개를 아무 순서로 정제하고, 남쪽 비상계단(비상구)으로 탈출한다 |
+| 정제 | 터미널에서 0/1 순서 입력 미니게임. 틀리면 큰 소리가 나서 괴물을 부른다 |
+| 괴물 | '글리치 교수'. 첫 정제 뒤 깨어나 소리를 따라온다. 손전등으로 비추면 굳지만 배터리가 닳는다 |
+| 마지막 구간 | 3개를 다 정제하면 정전, 붉은 비상등과 경보음. 괴물이 더 빠르고 귀가 밝아진다 |
+| 학습 기능 | 3층 약도 쪽지(M), 방 안내·방 도감, 교수 연구실 문패, 탈출 후 약도 퀴즈 3문제 |
+| 실제 맵 | 방 16개와 로비·홀·계단실·화장실을 실제 평면 비율대로. 소화기·유도등 위치까지 현장 영상대로 |
+
+| 3층 로비 | 손전등에 굳은 괴물 | 탈출 후 약도 퀴즈 |
+|---|---|---|
+| ![로비](docs/screenshots/floor3_lobby.png) | ![괴물](docs/screenshots/monster_frozen.png) | ![퀴즈](docs/screenshots/learn_quiz.png) |
+
+## 소스에서 실행 (Godot)
 
 1. [Godot 4.3 이상](https://godotengine.org/download) 다운로드 (설치 불필요, 실행 파일 하나).
    Windows라면 터미널에서 `winget install --id GodotEngine.GodotEngine` 으로도 받을 수 있다.
-2. Godot 실행 → **Import** → 이 폴더의 `project.godot` 선택 → **Edit**.
-3. 에디터에서 **F5** (Run Project).
+2. 이 저장소를 받는다: `git clone https://github.com/jhyeun1020/opensource-team6-datanoise.git` (또는 **Code → Download ZIP**)
+3. Godot 실행 → **Import** → 받은 폴더의 `project.godot` 선택 → **Edit**.
+4. 에디터에서 **F5** (Run Project).
    - 그래픽이 깨지거나 느리면 에디터 상단 우측 **Forward+ → Compatibility** 로 바꾼다.
    - 한글이 네모로 보이면 Project Settings → GUI → Theme → Custom Font 에 Noto Sans KR 같은 한글 폰트를 넣는다.
 
@@ -202,6 +237,27 @@ DORMANT ──노드1 정제──▶ IDLE ──소음 들림──▶ INVESTIG
 
 맵을 만든 근거 자료: `reference/measurements/` (스캔 실측값, 예전 손그림). 현장 영상과 대피안내도 사진은 용량과 공개 저장소 문제로 Git에 올리지 않는다.
 실제 스캔은 Godot 에디터에서 `reference/scan_viewer.tscn` 으로 볼 수 있다 (GLB는 팀 단톡방에서 받아 `reference/scans/` 에).
+
+## 폴더 구성
+
+| 폴더 | 내용 |
+|---|---|
+| `scenes/` | 씬 6개 (`main.tscn` 실행 시작점, 플레이어, 괴물, 문, 터미널, 스모크 테스트) |
+| `scripts/` | GDScript 18개 (역할은 아래 [팀 분담과 파일](#팀-분담과-파일)) |
+| `shaders/` | 화면 노이즈, 괴물 얼굴 글리치 셰이더 |
+| `assets/sfx/` | 직접 합성한 효과음·환경음 (`tools/make_sfx.py` 로 다시 만들 수 있음) |
+| `tools/` | 효과음 합성 스크립트 (Python · NumPy) |
+| `docs/` | 플레이 설명서, 기획안, 스크린샷 |
+| `reference/` | 맵 제작에 쓴 현장 치수·설계도·스캔 자료 |
+| `.github/` | 이슈 템플릿 3종(버그, 플레이테스트, 할 일), PR 템플릿 |
+
+## 협업 방식
+
+`main` 은 보호 브랜치라 직접 푸시할 수 없다. 모든 변경은 **이슈 → 브랜치 → PR → main** 순서로 합친다. 브랜치 이름과 커밋 규칙은 [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+- 할 일과 플레이테스트 의견은 [Issues](https://github.com/jhyeun1020/opensource-team6-datanoise/issues)에 템플릿으로 남긴다.
+- 예: 플레이테스트 이슈 #16의 의견 → PR #21에서 반영 → v0.3 ([플레이테스트 반영](#플레이테스트-반영-이슈-16))
+- 빌드는 [Releases](https://github.com/jhyeun1020/opensource-team6-datanoise/releases)에 올린다.
 
 ## 일정
 
