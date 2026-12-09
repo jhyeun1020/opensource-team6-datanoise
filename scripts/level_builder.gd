@@ -33,6 +33,7 @@ const MAP_SCALE := 1.6     # 실제 평면을 몇 배로 키울지 (1.0 = 실제
 const WALL_H := 3.0
 const WALL_T := 0.3
 const DOOR_H := 2.2        # 출입구 높이. 그 위는 인방(벽 조각)으로 막는다
+const HIDE_GAP := 1.15     # 문을 열었을 때 문짝과 옆벽 사이에 남기는 공간 (키운 뒤 m). 문 뒤에 숨는 자리
 const DOOR_REAL := 1.0     # 방 출입구 폭 (실제 m). 키운 뒤 1.6m → 괴물(반지름 0.5)이 지나감
 
 # ---------------------------------------------------------------- 실제 평면 (m)
@@ -42,16 +43,16 @@ const SOUTH_OUT := 8.68    # 남쪽 바깥 벽
 const EAST_END := 51.1     # 동쪽 끝 벽
 
 # 복도에 붙은 네모난 방: [이름, 종류, x0, x1, 복도 반대쪽 벽 z, 문 중심 x 목록, (표지 문구, 생략 가능)]
-# 교수연구실 문패는 실제 문패처럼 교수님 성함을 적는다 (ML311 은 공석).
+# 교수연구실 문패는 실제 문패처럼 교수님 성함을 적는다 (ML311 은 공석). LAB실은 담당 교수님 성함을 적는다.
 # 종류: restroom / lab / server / pc / meeting / lecture / prof
 const NORTH_ROOMS := [
-	["남자화장실", "restroom", 0.0, 3.8, NORTH_OUT, [0.85]],
-	["여자화장실", "restroom", 3.8, 7.6, NORTH_OUT, [6.8]],
-	["ML301", "lab", 7.6, 11.0, NORTH_OUT, [8.3]],
-	["ML302", "lab", 11.0, 14.5, NORTH_OUT, [13.9]],
+	["남자화장실", "restroom", 0.0, 3.8, NORTH_OUT, []],   # 입구는 _build_restrooms
+	["여자화장실", "restroom", 3.8, 7.6, NORTH_OUT, []],
+	["ML301", "lab", 7.6, 11.0, NORTH_OUT, [8.3], "김재윤 교수 LAB실"],
+	["ML302", "lab", 11.0, 14.5, NORTH_OUT, [13.9], "김진형 교수 LAB실"],
 	["ML303", "server", 21.8, 29.0, -5.5, [22.5]],
 	["ML304", "pc", 29.0, 43.6, NORTH_OUT, [29.7, 43.0]],
-	["ML305", "lab", 43.6, 47.4, NORTH_OUT, [44.4]],
+	["ML305", "lab", 43.6, 47.4, NORTH_OUT, [44.4], "우지영 교수 LAB실 2"],
 	["ML306", "meeting", 47.4, 51.1, NORTH_OUT, [50.5]],
 ]
 const SOUTH_ROOMS := [
@@ -62,7 +63,7 @@ const SOUTH_ROOMS := [
 	["ML310", "prof", 36.4, 40.0, SOUTH_OUT, [37.0], "우지영 교수 연구실"],
 	["ML309", "prof", 40.0, 43.6, SOUTH_OUT, [43.0], "김재윤 교수 연구실"],
 	["ML308", "prof", 43.6, 47.4, SOUTH_OUT, [44.3], "조정기 교수 연구실"],
-	["ML307", "lab", 47.4, 51.1, SOUTH_OUT, [50.4]],
+	["ML307", "lab", 47.4, 51.1, SOUTH_OUT, [50.4], "조정기 교수 LAB실"],
 ]
 # 방 안내(학습용 한 줄 설명). 방에 처음 들어가면 화면에 뜨고 방 도감에 쌓인다.
 const KIND_DESC := {
@@ -94,13 +95,23 @@ const EPS_DOOR := [2.3, 3.1]
 const TPS_DOOR := [3.5, 4.3]
 const STAIR_S_DOOR := [5.0, 6.0]          # 남쪽 비상계단 입구 (복도 남쪽 벽) = 탈출 비상구
 
+# 화장실 (대피안내도): 복도에서 나란히 붙은 두 입구로 직진 → 남자는 왼쪽, 여자는 오른쪽 문.
+# 가운데 장애인화장실 두 칸. 깊이 b 는 복도 쪽 벽에서 안쪽으로 잰 거리.
+const WC_MID := 3.8
+const WC_OPEN := [[2.45, 3.7], [3.9, 5.15]]  # 복도 쪽 입구 (문 없음), 사이 칸막이
+const WC_BOX_HALF := 2.05                    # WC_MID 에서 안쪽 문이 달린 벽까지
+const WC_DOOR_B := [0.81, 1.81]              # 안쪽 문 (문 뒤 HIDE_GAP 확보)
+const WC_BOX_B := [1.95, 3.35]               # 장애인화장실 앞뒤 벽
+const WC_STALL_B := 4.4
+
 # 서쪽 홀·사선 날개 (대피안내도에서 잰 꼭짓점)
 const HALL_NW := Vector2(-2.28, -CW)        # 사선 복도 북동쪽 벽이 시작하는 곳
 const ML315 := [Vector2(-3.75, 1.23), Vector2(-1.21, 3.64), Vector2(-1.21, SOUTH_OUT), Vector2(-6.83, SOUTH_OUT), Vector2(-9.25, 6.06)]  # A B C D E
 const ML316_G := Vector2(-6.83, -1.58)      # ML316 과 ML317 경계가 사선 복도 벽과 만나는 점
 const DIAG_PAST_G := 1.5                    # ML316 을 지나 막힘까지 거리
-const ML316_DOOR_FROM_G := 0.9
-const ML315_DOOR_FROM_A := 1.0
+const ML316_LABEL := "우지영 교수 LAB실"
+const ML316_DOOR_FROM_G := 1.51             # 문 뒤 HIDE_GAP 을 남긴 문 중심 (옆벽에서)
+const ML315_DOOR_FROM_A := 1.51
 const ML328_DOOR_T := 3.3                   # 사선 복도 북동쪽 벽의 ML328(다른 학과) 문 위치
 const PILLAR := Vector2(0.24, 1.53)
 
@@ -111,6 +122,11 @@ const START_POS := Vector3(23.0 * MAP_SCALE, 0.1, -6.0 * MAP_SCALE)   # 로비 �
 const START_YAW := PI / 2                       # 서쪽(-x, 로비 문)을 본다
 const EXIT_POS := Vector3(5.9 * MAP_SCALE, 0.1, 4.2 * MAP_SCALE)    # 남쪽 비상계단 안
 const MONSTER_SPAWN := Vector3(9.0 * MAP_SCALE, 0.1, 0.0)
+# 괴물 순찰점 (복도·로비): 서쪽 홀, ML314 앞, 로비, PC실 앞, 동쪽 끝
+const PATROL: Array[Vector3] = [
+	Vector3(-1.0, 0.0, 0.0), Vector3(9.0, 0.0, 0.0), Vector3(18.0, 0.0, -2.0),
+	Vector3(32.0, 0.0, 0.0), Vector3(47.0, 0.0, 0.0),
+]
 const FREEZE_TEST_POS := Vector3(35.0 * MAP_SCALE, 0.1, 0.0)  # 동쪽 복도, 장애물 없음, +x를 보고 선다
 
 @onready var nav_region: NavigationRegion3D = $NavRegion
@@ -166,6 +182,14 @@ func _ready() -> void:
 	nm.agent_max_climb = 0.25
 	nav_region.navigation_mesh = nm
 	nav_region.bake_navigation_mesh()
+
+
+## 괴물이 오가는 순찰점 (월드 좌표)
+func patrol_points() -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for p in PATROL:
+		out.append(p * MAP_SCALE + Vector3.UP * 0.1)
+	return out
 
 
 func rebuild() -> void:
@@ -325,6 +349,7 @@ func _build_walls() -> void:
 				n_gaps.append(g)
 			else:
 				n_gaps2.append(g)
+	n_gaps.append_array(WC_OPEN)
 	_wall_r(Vector2(HALL_NW.x, -CW), Vector2(LOBBY_X.x, -CW), n_gaps)
 	# ML303 서버실 앞은 유리벽 (영상 #29~#37), 나머지는 일반 벽
 	var g303: Array = []
@@ -371,9 +396,9 @@ func _wall_r(a: Vector2, b: Vector2, gaps: Array = []) -> void:
 	_wall_seg(_wv(a), _wv(b), wg)
 
 
-## 문 중심을 방 양끝에서 떨어뜨린다 (키운 뒤 문틀이 벽 모서리에 걸리지 않게)
+## 문 중심을 방 양끝에서 떨어뜨린다: 열린 문짝과 옆벽 사이에 사람이 숨을 자리(HIDE_GAP)가 남게
 func _door_x(r: Array, dx: float) -> float:
-	var margin := (DOOR_REAL * MAP_SCALE * 0.5 + WALL_T + 0.05) / MAP_SCALE
+	var margin := (DOOR_REAL * MAP_SCALE * 0.5 + WALL_T * 0.5 + HIDE_GAP) / MAP_SCALE
 	return clampf(dx, r[2] + margin, r[3] - margin)
 
 
@@ -384,6 +409,7 @@ func _build_rooms() -> void:
 		_rect_room(r, -1.0)
 	for r in SOUTH_ROOMS:
 		_rect_room(r, 1.0)
+	_build_restrooms()
 
 
 func _rect_room(r: Array, s: float) -> void:
@@ -396,7 +422,9 @@ func _rect_room(r: Array, s: float) -> void:
 	var desc: String = KIND_DESC.get(r[1], "")
 	if r[0] == "ML311":
 		desc = "현재 공석인 교수 연구실"
-	_register_room(r[0], r[0] + (" · " + short_label if short_label != "" else ""), short_label.replace(" 교수 연구실", "").replace("AI·빅데이터 ", ""), desc, r[1],
+	elif r[1] == "lab":
+		desc = _lab_desc(short_label)
+	_register_room(r[0], r[0] + (" · " + short_label if short_label != "" else ""), _map_short(short_label), desc, r[1],
 		PackedVector2Array([_w(x0, s * CW), _w(x1, s * CW), _w(x1, zfar), _w(x0, zfar)]))
 	var u := Vector2(1, 0)
 	var v := Vector2(0, s)
@@ -406,8 +434,10 @@ func _rect_room(r: Array, s: float) -> void:
 	for dx in r[5]:
 		var x := _door_x(r, dx)
 		var door_w := DOOR_REAL * MAP_SCALE
-		var hinge := _w(x, s * CW) - Vector2(door_w * 0.5 - 0.02, 0)
-		_room_door(hinge, u, door_w - 0.05, v, false, r[1] == "server")
+		# 경첩은 대피안내도처럼 가까운 옆벽 쪽 → 문을 열면 문짝과 옆벽 사이가 숨는 자리가 된다
+		var away := u if x < (x0 + x1) * 0.5 else -u
+		var hinge := _w(x, s * CW) - away * (door_w * 0.5 - 0.02)
+		_room_door(hinge, away, door_w - 0.05, v, false, r[1] == "server")
 		var face := _w(x, s * CW) - v * (WALL_T * 0.5 + 0.02)
 		_sign(r[0] + ("\n" + label if label != "" else ""), Vector3(face.x, 2.6, face.y), 0.0 if s < 0 else PI)
 		_nav_points.append(Vector3(face.x, 0, face.y) + Vector3(v.x, 0, v.y) * (WALL_T + 1.4))
@@ -424,10 +454,65 @@ func _rect_room(r: Array, s: float) -> void:
 			_furnish_prof(origin, u, v, w, depth)
 		"meeting":
 			_furnish_meeting(origin, u, v, w, depth)
-		"restroom":
-			_furnish_restroom(origin, u, v, w, depth)
 	_light(Vector3(origin.x, WALL_H - 0.3, origin.y) + Vector3(v.x, 0, v.y) * depth * 0.5,
 		Color(0.35, 0.45, 0.7), 0.35, maxf(w, depth) * 0.6)
+
+
+func _lab_desc(label: String) -> String:
+	return label.replace(" 교수 LAB실", " 교수님 담당 LAB실") + " — 연구실·프로젝트 공간"
+
+
+## 약도에 적을 짧은 이름: "조정기 교수 연구실" → "조정기", "우지영 교수 LAB실 2" → "우지영 LAB 2"
+func _map_short(label: String) -> String:
+	return label.replace(" 교수 연구실", "").replace(" 교수 LAB실", " LAB")
+
+
+## 화장실 내부 (대피안내도). 가운데 벽(x = WC_MID)은 _build_walls 의 칸막이가 맡는다.
+func _build_restrooms() -> void:
+	var at := func(x: float, b: float) -> Vector2: return _w(x, -CW - b)
+	# 장애인화장실 두 칸 (잠김)
+	for b in WC_BOX_B:
+		_wall_r(Vector2(WC_MID - WC_BOX_HALF, -CW - b), Vector2(WC_MID + WC_BOX_HALF, -CW - b))
+	# 세면대 사이 설비 공간
+	var duct: Vector2 = at.call(WC_MID, 3.9)
+	_box(nav_region, Vector3(duct.x, WALL_H * 0.5, duct.y), Vector3(0.96, WALL_H, 1.5), _wall_mat)
+	for spec in [["남자화장실", -1.0, WC_OPEN[0]], ["여자화장실", 1.0, WC_OPEN[1]]]:
+		var side: float = spec[1]
+		var out := Vector2(side, 0)          # 가운데 벽에서 멀어지는 방향 (남: 서쪽, 여: 동쪽)
+		# 입구 표지 (복도 쪽)
+		var sx: float = (spec[2][0] + spec[2][1]) * 0.5 * MAP_SCALE
+		_sign(spec[0], Vector3(sx, 2.6, -CW * MAP_SCALE + WALL_T * 0.5 + 0.02), 0.0)
+		# 직진한 뒤 옆으로 꺾어 들어가는 안쪽 문. 경첩은 복도 쪽, 안쪽으로 열린다.
+		var wx := WC_MID + side * WC_BOX_HALF
+		_wall_r(Vector2(wx, -CW), Vector2(wx, -CW - WC_BOX_B[1]), [[-CW - WC_DOOR_B[1], -CW - WC_DOOR_B[0]]])
+		var hinge: Vector2 = at.call(wx, WC_DOOR_B[0])
+		_room_door(hinge + Vector2(0, -0.02), Vector2(0, -1), DOOR_REAL * MAP_SCALE - 0.05, out, false)
+		_nav_points.append(Vector3(wx * MAP_SCALE + side * 1.3, 0, hinge.y - 0.8))
+		_nav_points.append(Vector3(at.call(wx, 5.0).x, 0, at.call(wx, 5.0).y))
+		# 장애인화장실 문 (잠김, 미닫이문 모양)
+		var acc: Vector2 = at.call(WC_MID + side * 1.0, WC_BOX_B[0])
+		_room_door(acc + Vector2(-0.6, WALL_T * 0.5 + 0.04), Vector2(1, 0), 1.2, Vector2(0, -1), true)
+		_sign("장애인화장실", Vector3(acc.x, 2.45, acc.y + WALL_T * 0.5 + 0.03), 0.0)
+		# 세면대, 거울
+		_box(nav_region, Vector3(duct.x + side * 0.73, 0.425, duct.y), Vector3(0.5, 0.85, 1.4), _white_mat)
+		_box(_extras, Vector3(duct.x + side * 0.5, 1.5, duct.y), Vector3(0.03, 0.8, 1.2), _window_mat, false)
+		# 변기 칸 3개: 남자는 가운데 벽, 여자는 가운데 벽과 바깥 벽 양쪽
+		_stalls(WC_MID, side)
+		if side > 0.0:
+			_stalls(7.6, -1.0)
+		else:
+			for i in 4:                       # 소변기: 서쪽 벽
+				var up: Vector2 = at.call(0.0, 4.5 + i * 0.75)
+				_box(nav_region, Vector3(up.x + WALL_T * 0.5 + 0.15, 0.75, up.y), Vector3(0.3, 0.7, 0.4), _white_mat)
+
+
+## 벽 x 에 붙은 변기 칸 3개. side = 칸이 벽에서 뻗는 방향.
+func _stalls(x: float, side: float) -> void:
+	var wall := x * MAP_SCALE + side * WALL_T * 0.5
+	for i in 3:
+		var z := (-CW - WC_STALL_B - i) * MAP_SCALE
+		_box(nav_region, Vector3(wall + side * 0.8, 0.95, z), Vector3(1.6, 1.9, 0.05), _white_mat)
+		_box(nav_region, Vector3(wall + side * 0.3, 0.22, z - 0.8), Vector3(0.6, 0.44, 0.4), _white_mat)
 
 
 # ---------------------------------------------------------------- 로비 · 계단실
@@ -519,7 +604,7 @@ func _build_lobby_and_stairs() -> void:
 	# 로비 남서쪽 모서리 기둥 (영상)
 	_box(nav_region, Vector3(lx0 + 0.3, WALL_H * 0.5, lz0 - 0.3), Vector3(0.6, WALL_H, 0.6), _wall_mat)
 	# 로비 맞은편 남쪽 복도 벽의 사물함 (영상: ML314·ML313 앞, 두 강의실 문 사이는 비움)
-	for run in [[9.0, 16.6], [19.6, 27.6]]:
+	for run in [[9.6, 16.0], [20.4, 26.8]]:
 		var lx: float = run[0]
 		while lx + 0.8 <= run[1] + 0.01:
 			_box(nav_region, Vector3((lx + 0.4) * MAP_SCALE, 0.9, CW * MAP_SCALE - WALL_T * 0.5 - 0.25), Vector3(0.8 * MAP_SCALE - 0.04, 1.8, 0.45), _locker_mat)
@@ -569,17 +654,22 @@ func _build_hall_and_wing() -> void:
 	var hinge316 := _wv(s1 + dir_sa * (door316 - wide * 0.5)) + _wv(dir_sa).normalized() * 0.02
 	_room_door(hinge316, _wv(dir_sa).normalized(), wide * MAP_SCALE - 0.05, _wv(-n).normalized(), false)
 	var face316 := _wv(s1 + dir_sa * door316) + _wv(n).normalized() * (WALL_T * 0.5 + 0.02)
-	_sign("ML316\nAI·빅데이터 LAB실", Vector3(face316.x, 2.6, face316.y), _face_rot(n))
+	_sign("ML316\n" + ML316_LABEL, Vector3(face316.x, 2.6, face316.y), _face_rot(n))
 	_nav_points.append(Vector3(face316.x, 0, face316.y) - Vector3(n.x, 0, n.y).normalized() * (WALL_T + 1.6))
 	# ML316 나머지 벽
 	_wall_r(a, e)
 	_wall_r(e, f)
 	_wall_r(f, g)
 	_floor_poly_r(PackedVector2Array([g, a, e, f]))
-	_register_room("ML316", "ML316 · AI·빅데이터 LAB실", "LAB실", "우리 학과 구역의 마지막 방. 여기서부터 사선 복도는 다른 학과 구역", "lab",
+	_register_room("ML316", "ML316 · " + ML316_LABEL, _map_short(ML316_LABEL), _lab_desc(ML316_LABEL) + ". 우리 학과 구역의 마지막 방", "lab",
 		PackedVector2Array([_wv(g), _wv(a), _wv(e), _wv(f)]))
 	var o316 := _wv((g + a) * 0.5)
-	_furnish_lab(o316, _wv(dir_sa).normalized(), _wv(-n).normalized(), g.distance_to(a) * MAP_SCALE, a.distance_to(e) * MAP_SCALE)
+	# 옆벽(A→E)이 복도 벽과 직각이 아니다(약 96도) → 가구는 옆벽 방향에 맞춘다. 안 그러면 책상이 벽에 박힌다.
+	var v316 := (e - a).normalized()
+	var u316 := Vector2(-v316.y, v316.x)
+	if u316.dot(dir_sa) < 0.0:
+		u316 = -u316
+	_furnish_lab(o316, u316, v316, absf((a - g).dot(u316)) * MAP_SCALE, a.distance_to(e) * MAP_SCALE)
 	_light(Vector3(o316.x, WALL_H - 0.3, o316.y) + Vector3(-n.x, 0, -n.y).normalized() * 4.0, Color(0.35, 0.45, 0.7), 0.35, 7.0)
 
 	# ML315 학회실: A→B 벽에 출입구
@@ -763,7 +853,7 @@ func _furnish_lecture(origin: Vector2, u: Vector2, v: Vector2, w: float, depth: 
 	var aisle := 1.8
 	var block := (inner - aisle - 2.0 * 1.5) * 0.5
 	var a := -w * 0.5 + 3.2
-	while a <= w * 0.5 - 2.8:
+	while a <= w * 0.5 - 3.2:
 		for k in [-1.0, 1.0]:
 			var b: float = depth * 0.5 + k * (aisle * 0.5 + block * 0.5)
 			_lb(origin, u, v, a, b, 0.0, Vector3(0.7, 0.75, block), _desk_mat)
@@ -780,7 +870,7 @@ func _furnish_lab(origin: Vector2, u: Vector2, v: Vector2, w: float, depth: floa
 	for side in [-1.0, 1.0]:
 		var a_desk: float = side * (w * 0.5 - WALL_T * 0.5 - 0.35)
 		for i in 3:
-			var b: float = depth * (0.32 + i * 0.22)
+			var b: float = depth * (0.36 + i * 0.22)
 			_lb(origin, u, v, a_desk, b, 0.0, Vector3(0.7, 0.75, 1.6), _desk_mat)
 			_lb(origin, u, v, a_desk + side * 0.18, b, 0.79, Vector3(0.05, 0.36, 0.55), _screen_mat, false)
 			_lb(origin, u, v, a_desk - side * 0.12, b, 0.75, Vector3(0.16, 0.02, 0.45), _rack_mat, false)
@@ -790,7 +880,7 @@ func _furnish_lab(origin: Vector2, u: Vector2, v: Vector2, w: float, depth: floa
 ## 서버실: 양쪽 벽에 서버 랙, 노드 터미널은 안쪽 벽 가운데 (_place_terminals).
 func _furnish_server(origin: Vector2, u: Vector2, v: Vector2, w: float, depth: float) -> void:
 	for side in [-1.0, 1.0]:
-		for f in [0.45, 0.78]:
+		for f in [0.56, 0.8]:      # 앞쪽은 문 뒤로 들어갈 길
 			_lb(origin, u, v, side * (w * 0.5 - WALL_T * 0.5 - 0.5), depth * f, 0.0, Vector3(0.9, 2.2, 1.6), _rack_mat)
 	for k in [-1.0, 1.0]:
 		_lb(origin, u, v, k * 1.6, depth * 0.55, 0.0, Vector3(0.9, 2.2, 1.6), _rack_mat)
@@ -816,20 +906,6 @@ func _furnish_meeting(origin: Vector2, u: Vector2, v: Vector2, w: float, depth: 
 	for k in [-1.0, 0.0, 1.0]:
 		for side in [-1.0, 1.0]:
 			_lb(origin, u, v, side * 0.85, b_mid + k * 1.1, 0.0, Vector3(0.45, 0.85, 0.45), _rack_mat)
-
-
-## 화장실: 안쪽 벽을 따라 칸막이, 문 옆 세면대.
-func _furnish_restroom(origin: Vector2, u: Vector2, v: Vector2, w: float, depth: float) -> void:
-	var stall_d := 1.6
-	var b_part := depth - WALL_T * 0.5 - stall_d * 0.5
-	for i in 4:
-		var a := -w * 0.5 + WALL_T * 0.5 + 1.3 * (i + 1)
-		if a > w * 0.5 - 0.6:
-			break
-		_lb(origin, u, v, a, b_part, 0.0, Vector3(0.05, 1.9, stall_d), _white_mat)
-	_lb(origin, u, v, w * 0.5 - WALL_T * 0.5 - 0.3, depth * 0.4, 0.0, Vector3(0.5, 0.85, 2.0), _white_mat)
-
-
 
 
 # ---------------------------------------------------------------- 학습: 약도 데이터 · 방 도감 · 약도 쪽지
@@ -939,10 +1015,16 @@ func _glass_wall_r(a: Vector2, b: Vector2, gaps: Array = []) -> void:
 		var pane := _box(nav_region, Vector3(c2.x, WALL_H * 0.5, c2.y), Vector3(l, WALL_H, 0.08), _glass_mat)
 		pane.rotation.y = rot
 	var s := 0.0
+	var posts: Array = []
 	while s <= length + 0.01:
-		var pp := wa + dir * s
-		_box(_extras, Vector3(pp.x, WALL_H * 0.5, pp.y), Vector3(0.08, WALL_H, 0.12), _metal_mat, false)
+		if not cuts.any(func(c): return s > c[0] - 0.3 and s < c[1] + 0.3):   # 문 앞에는 기둥을 세우지 않는다
+			posts.append(s)
 		s += 1.5
+	for c in cuts:
+		posts.append_array(c)
+	for q in posts:
+		var pp: Vector2 = wa + dir * q
+		_box(_extras, Vector3(pp.x, WALL_H * 0.5, pp.y), Vector3(0.08, WALL_H, 0.12), _metal_mat, false)
 	var mid := (wa + wb) * 0.5
 	_box(_extras, Vector3(mid.x, 0.06, mid.y), Vector3(length, 0.12, 0.12), _metal_mat, false)   # 아래 프레임
 	_sign("SCH 미디어랩스 PRIME · 빅데이터공학과", Vector3(mid.x + 1.5, 1.0, mid.y + 0.06), 0.0)
@@ -1017,12 +1099,12 @@ func _place_safety() -> void:
 	_extinguisher(Vector2(EAST_END * MAP_SCALE - f, 0.8))
 	_hydrant(Vector3(40.25 * MAP_SCALE, 1.05, -CW * MAP_SCALE + WALL_T * 0.5 + 0.07), 0.0)
 	_hydrant(Vector3(STAIR_S_X.x * MAP_SCALE - WALL_T * 0.5 - 0.07, 1.05, 2.6 * MAP_SCALE), -PI / 2)
-	# 천장 유도등: 복도를 따라 서쪽(남쪽 비상계단) 방향
+	# 천장 유도등: 복도를 따라 서쪽(남쪽 비상계단)으로 직진. 화살표는 위(앞으로 곧장)를 가리킨다
 	for x in [12.0, 24.0, 36.0, 47.0]:
 		var p := Vector3(x * MAP_SCALE, WALL_H - 0.25, 0.0)
 		_box(_extras, p, Vector3(0.05, 0.3, 0.9), _exit_sign_mat, false)
 		var l := Label3D.new()
-		l.text = "◀ 비상구"
+		l.text = "▲ 비상구"
 		l.font_size = 30
 		l.pixel_size = 0.005
 		l.double_sided = false
@@ -1148,9 +1230,9 @@ func _room_door(hinge: Vector2, dir: Vector2, width: float, into: Vector2, locke
 	door.locked = locked
 	door.glass = glass
 	var rot := atan2(-dir.y, dir.x)
-	var a := deg_to_rad(95.0)
+	var a := deg_to_rad(90.0)
 	var swung := Vector2(cos(rot + a), -sin(rot + a))
-	door.open_angle_deg = 95.0 if swung.dot(into) > 0.0 else -95.0
+	door.open_angle_deg = 90.0 if swung.dot(into) > 0.0 else -90.0
 	door.position = Vector3(hinge.x, 0.0, hinge.y)
 	door.rotation.y = rot
 	doors_root.add_child(door)
